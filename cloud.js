@@ -7,6 +7,8 @@ const cloudFields = 'id,title,ingredients,instructions,servings,labels,photo';
 const photoBucket = 'recipe-photos';
 const photoUrlPrefix = cloudUrl + '/storage/v1/object/public/' + photoBucket + '/';
 const householdStorageKey = 'rezeptbuch-plan-browser-key';
+// Fehlen die neuen Spalten noch in der Datenbank, arbeitet die App wie vorher weiter.
+let cloudLegacy = false;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Fotos liegen entweder im Supabase-Speicher (neu) oder noch als Text im Rezept (alt).
@@ -24,7 +26,7 @@ async function restRequest(path, options = {}) {
   }
   if (options.prefer) headers.Prefer = options.prefer;
   const response = await fetch(cloudUrl + '/rest/v1/' + path, { method: options.method ?? 'GET', headers, body, cache: 'no-store' });
-  if (!response.ok) throw new Error('Supabase-Anfrage fehlgeschlagen: ' + response.status);
+  if (!response.ok) throw Object.assign(new Error('Supabase-Anfrage fehlgeschlagen: ' + response.status), { status: response.status });
   return options.method && options.method !== 'GET' ? undefined : response.json();
 }
 
@@ -71,11 +73,28 @@ async function loadPlanRows(path) {
   }
 }
 
+async function withLegacyFallback(modern, legacy) {
+  if (!cloudLegacy) {
+    try {
+      return await modern();
+    } catch (error) {
+      if (error.status !== 400) throw error;
+      cloudLegacy = true;
+    }
+  }
+  return legacy();
+}
+
 async function loadCloudRecipes(deleted = false) {
+  if (cloudLegacy && deleted) return [];
+  return withLegacyFallback(() => loadCloudPages(deleted), async () => deleted ? [] : loadCloudPages(false, true));
+}
+
+async function loadCloudPages(deleted, legacy = false) {
   const pageSize = 50;
   const result = [];
   const fields = deleted ? cloudFields + ',deleted_at' : cloudFields;
-  const filter = deleted ? 'deleted_at=not.is.null&order=deleted_at.desc' : 'deleted_at=is.null&order=created_at.desc';
+  const filter = legacy ? 'order=created_at.desc' : deleted ? 'deleted_at=not.is.null&order=deleted_at.desc' : 'deleted_at=is.null&order=created_at.desc';
   for (let offset = 0; ; offset += pageSize) {
     const data = await restRequest(`shared_recipes?select=${fields}&${filter},id.desc&limit=${pageSize}&offset=${offset}`);
     result.push(...data);
@@ -85,6 +104,11 @@ async function loadCloudRecipes(deleted = false) {
 
 // Kleine Abfrage: Hat sich seit dem letzten Laden etwas geändert?
 async function loadCloudSignature() {
+  // Ohne updated_at lässt sich nichts vergleichen: dann wie früher jedes Mal neu laden.
+  return withLegacyFallback(loadCloudSignatureRows, async () => String(Date.now()));
+}
+
+async function loadCloudSignatureRows() {
   const rows = [];
   for (let offset = 0; ; offset += 1000) {
     const page = await restRequest(`shared_recipes?select=id,updated_at&deleted_at=is.null&order=id.asc&limit=1000&offset=${offset}`);
@@ -109,7 +133,7 @@ async function uploadRecipePhoto(dataUrl) {
 }
 
 async function preparedCloudRecipe(recipe) {
-  if (!recipe.photo.startsWith('data:image/jpeg')) return recipe;
+  if (cloudLegacy || !recipe.photo.startsWith('data:image/jpeg')) return recipe;
   try {
     return { ...recipe, photo: await uploadRecipePhoto(recipe.photo) };
   } catch {
@@ -127,6 +151,7 @@ async function saveCloudRecipe(recipe, isEdit) {
 
 // Löschen verschiebt nur in den Papierkorb. Wiederherstellen ist jederzeit möglich.
 async function deleteCloudRecipe(id) {
+  if (cloudLegacy) return restRequest('shared_recipes?id=eq.' + id, { method: 'DELETE' });
   await restRequest('shared_recipes?id=eq.' + id, { method: 'PATCH', body: { deleted_at: new Date().toISOString() } });
 }
 
@@ -137,6 +162,7 @@ async function restoreCloudRecipe(id) {
 // Alte Rezepte mit eingebettetem Foto ziehen nach und nach in den Fotospeicher um.
 async function moveEmbeddedPhotos(list) {
   const moved = [];
+  if (cloudLegacy) return moved;
   for (const recipe of list) {
     if (!recipe.photo?.startsWith('data:image/jpeg')) continue;
     const photo = await uploadRecipePhoto(recipe.photo);
