@@ -3,7 +3,7 @@ const menuDialog = document.querySelector('#menu-dialog');
 const editorDialog = document.querySelector('#editor-dialog');
 const cookingDialog = document.querySelector('#cooking-dialog');
 const menuToggle = document.querySelector('#menu-toggle');
-const accountDialog = document.querySelector('#account-dialog');
+const syncDialog = document.querySelector('#sync-dialog');
 let restoreCookingContent = null;
 
 function openRecipeEditor() {
@@ -41,9 +41,9 @@ function openCookingView(title, content, trigger) {
 
 document.querySelector('#new-recipe').addEventListener('click', startNewRecipe);
 document.querySelector('#menu-new-recipe').addEventListener('click', startNewRecipe);
-document.querySelector('#show-account').addEventListener('click', () => {
+document.querySelector('#show-sync').addEventListener('click', () => {
   menuDialog.close();
-  accountDialog.showModal();
+  syncDialog.showModal();
 });
 menuToggle.addEventListener('click', () => {
   menuDialog.showModal();

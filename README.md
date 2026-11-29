@@ -74,3 +74,7 @@ Das veröffentlichte Rezeptbuch ist öffentlich. Jeder Besucher kann Rezepte les
 - Wenn du deine Rezepte bereits auf der GitHub-Pages-Adresse gespeichert hast, öffne sie im gleichen Browser und wähle „Rezepte aus diesem Browser übernehmen“.
 - Wenn du die App bisher als lokale `index.html` geöffnet hast, öffne die aktualisierte Datei am bisherigen Speicherort im gleichen Browser und wähle „Lokale Rezepte als Datei exportieren“. Wähle die Datei auf GitHub Pages bei „Rezepte aus einer Exportdatei übernehmen“ aus.
 - Der Import kopiert die Rezepte einschließlich Fotos. Bei einer Wiederholung werden bereits kopierte Rezepte anhand des ursprünglichen Inhalts erkannt.
+
+## Änderungen veröffentlichen
+
+`index.html` bindet `style.css` und alle eigenen Skripte mit derselben Versionsnummer ein, zum Beispiel `app.js?v=20261129-1`. Erhöhe diese Nummer bei jeder Änderung an CSS oder JavaScript überall gleichzeitig, damit iPhone und iPad nicht weiter eine alte Datei aus dem Cache verwenden.
