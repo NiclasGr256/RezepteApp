@@ -32,7 +32,7 @@ const selectedFilters = new Set();
 const labelInputs = new Map();
 const filterInputs = new Map();
 const resetFilters = document.querySelector('#reset-filters');
-const accountStatus = document.querySelector('#account-status');
+const syncStatus = document.querySelector('#sync-status');
 const retryCloud = document.querySelector('#retry-cloud');
 const importLocal = document.querySelector('#import-local');
 const exportLocal = document.querySelector('#export-local');
@@ -404,7 +404,7 @@ search.addEventListener('input', renderRecipes);
 if (!sharedMode) showLocalRecipes();
 renderRecipes();
 
-function updateAccountControls() {
+function updateCloudControls() {
   form.inert = sharedMode && (cloudBusy || !cloudReady);
   recipeList.inert = form.inert;
   importLocal.disabled = cloudBusy;
@@ -417,7 +417,7 @@ async function cloudWrite(action, message, failure) {
   if (cloudBusy || !cloudReady) return false;
   cloudRevision++;
   cloudBusy = true;
-  updateAccountControls();
+  updateCloudControls();
   try {
     await action();
     return true;
@@ -426,7 +426,7 @@ async function cloudWrite(action, message, failure) {
     return false;
   } finally {
     cloudBusy = false;
-    updateAccountControls();
+    updateCloudControls();
   }
 }
 
@@ -434,8 +434,8 @@ async function refreshCloudRecipes(showProgress = false) {
   if (cloudBusy || cloudLoading) return;
   const revision = cloudRevision;
   cloudLoading = true;
-  updateAccountControls();
-  if (showProgress) accountStatus.textContent = 'Rezepte werden geladen …';
+  updateCloudControls();
+  if (showProgress) syncStatus.textContent = 'Rezepte werden geladen …';
   try {
     const loaded = await loadCloudRecipes();
     if (revision !== cloudRevision) return;
@@ -446,18 +446,18 @@ async function refreshCloudRecipes(showProgress = false) {
     if (!cloudReady || showProgress) importLocal.hidden = readLocalRecipes().length === 0;
     cloudReady = true;
     retryCloud.hidden = true;
-    if (showProgress || accountStatus.dataset.connectionError) {
-      accountStatus.textContent = 'Dieses Rezeptbuch ist öffentlich. Alle Besucher können Rezepte lesen, ändern und löschen.';
-      delete accountStatus.dataset.connectionError;
+    if (showProgress || syncStatus.dataset.connectionError) {
+      syncStatus.textContent = 'Dieses Rezeptbuch ist öffentlich. Alle Besucher können Rezepte lesen, ändern und löschen.';
+      delete syncStatus.dataset.connectionError;
     }
   } catch {
     if (revision !== cloudRevision) return;
     retryCloud.hidden = false;
-    accountStatus.dataset.connectionError = 'true';
-    accountStatus.textContent = 'Das gemeinsame Rezeptbuch konnte nicht geladen werden. Bitte versuche es erneut.';
+    syncStatus.dataset.connectionError = 'true';
+    syncStatus.textContent = 'Das gemeinsame Rezeptbuch konnte nicht geladen werden. Bitte versuche es erneut.';
   } finally {
     cloudLoading = false;
-    updateAccountControls();
+    updateCloudControls();
   }
 }
 
@@ -481,11 +481,11 @@ async function importRecipes(recipesToCopy) {
     photo: typeof recipe.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(recipe.photo) ? recipe.photo : ''
   }));
   if (!local.length) {
-    accountStatus.textContent = 'Die Datei enthält keine Rezepte.';
+    syncStatus.textContent = 'Die Datei enthält keine Rezepte.';
     return;
   }
-  accountStatus.textContent = 'Lokale Rezepte werden kopiert …';
-  if (await cloudWrite(() => copyCloudRecipes(local), accountStatus,
+  syncStatus.textContent = 'Lokale Rezepte werden kopiert …';
+  if (await cloudWrite(() => copyCloudRecipes(local), syncStatus,
     'Der Import wurde unterbrochen. Du kannst ihn erneut starten. Bereits kopierte Rezepte werden nicht dupliziert.')) {
     await refreshCloudRecipes(true);
   }
@@ -505,7 +505,7 @@ if (cloud) {
       if (!isRecipeList(saved)) throw new Error('Ungültige Rezeptdaten');
       await importRecipes(saved);
     } catch {
-      accountStatus.textContent = 'Bitte wähle eine gültige Rezeptbuch-Exportdatei bis 12 MB.';
+      syncStatus.textContent = 'Bitte wähle eine gültige Rezeptbuch-Exportdatei bis 12 MB.';
     }
   });
   refreshCloudRecipes(true);
@@ -516,8 +516,8 @@ if (cloud) {
     if (!document.hidden) refreshCloudRecipes();
   }, 15000);
 } else {
-  accountStatus.textContent = sharedMode
+  syncStatus.textContent = sharedMode
     ? 'Die Datenbankverbindung ist gerade nicht verfügbar. Bitte lade die Seite neu.'
     : 'In der lokal geöffneten App bleiben deine Rezepte in diesem Browser.';
-  updateAccountControls();
+  updateCloudControls();
 }

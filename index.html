@@ -7,12 +7,12 @@
   <title>Mein Rezeptbuch</title>
   <link rel="icon" type="image/png" sizes="32x32" href="hamster-icon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="hamster-icon-180.png">
-  <link rel="stylesheet" href="style.css?v=20261123-2">
-  <script src="portions.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=20261129-1">
+  <script src="portions.js?v=20261129-1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0" defer></script>
-  <script src="cloud.js" defer></script>
-  <script src="app.js" defer></script>
-  <script src="ui.js?v=20261123-2" defer></script>
+  <script src="cloud.js?v=20261129-1" defer></script>
+  <script src="app.js?v=20261129-1" defer></script>
+  <script src="ui.js?v=20261129-1" defer></script>
 </head>
 <body>
   <nav class="app-bar" aria-label="Hauptnavigation">
@@ -27,16 +27,16 @@
       <nav class="menu-links" aria-label="Menü">
         <button id="show-recipes" class="nav-item active" type="button" aria-current="page">Meine Rezepte</button>
         <button id="menu-new-recipe" class="nav-item" type="button">Neues Rezept</button>
-        <button id="show-account" class="nav-item" type="button">Synchronisierung &amp; Import</button>
+        <button id="show-sync" class="nav-item" type="button">Synchronisierung &amp; Import</button>
       </nav>
       <p class="drawer-note">Deine Lieblingsrezepte.<br>Auf dem iPhone und beim Kochen auf dem iPad.</p>
     </dialog>
-    <dialog id="account-dialog" class="sheet account-sheet" aria-labelledby="account-title">
+    <dialog id="sync-dialog" class="sheet sync-sheet" aria-labelledby="sync-title">
       <div class="sheet-heading"><span>DEIN REZEPTBUCH</span><button type="button" class="secondary" data-close-dialog aria-label="Synchronisierung schließen">Schließen</button></div>
-      <section class="panel" aria-labelledby="account-title">
+      <section class="panel" aria-labelledby="sync-title">
         <p class="eyebrow">AUF DEINEN GERÄTEN</p>
-        <h2 id="account-title">Gemeinsames Rezeptbuch</h2>
-        <p id="account-status" class="storage-note" role="status"></p>
+        <h2 id="sync-title">Gemeinsames Rezeptbuch</h2>
+        <p id="sync-status" class="storage-note" role="status"></p>
         <button id="retry-cloud" class="secondary" type="button" hidden>Rezepte erneut laden</button>
         <button id="import-local" class="secondary" type="button" hidden>Rezepte aus diesem Browser übernehmen</button>
         <button id="export-local" class="secondary" type="button" hidden>Lokale Rezepte als Datei exportieren</button>
