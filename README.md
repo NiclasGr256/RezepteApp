@@ -22,9 +22,9 @@
 ## Bearbeiten, Löschen und Fotos
 
 - Klappe ein Rezept auf und klicke auf „Bearbeiten“. Das Formular enthält dann deine bisherigen Angaben. Mit „Änderungen speichern“ aktualisierst du das Rezept; „Bearbeiten abbrechen“ lässt das gespeicherte Rezept unverändert.
-- Mit „Löschen“ entfernst du ein Rezept nach einer Sicherheitsabfrage dauerhaft.
+- Mit „Löschen“ legst du ein Rezept nach einer Sicherheitsabfrage in den Papierkorb. Im Menü unter „Papierkorb“ holst du es mit „Wiederherstellen“ zurück. In der lokal geöffneten Datei wird weiterhin endgültig gelöscht.
 - Wähle im Formular unter „Rezeptfoto“ ein JPG-, PNG- oder WebP-Bild (maximal 15 MB). Auf unterstützten Handys bietet die Dateiauswahl auch die Kamera an. Eine Vorschau erscheint vor dem Speichern.
-- Fotos werden automatisch auf höchstens 1000 Pixel pro Seite verkleinert und zusammen mit dem Rezept gespeichert. Du kannst sie beim Bearbeiten ersetzen oder entfernen. Bereits vorhandene Rezepte ohne Foto funktionieren weiterhin.
+- Fotos werden automatisch auf höchstens 1000 Pixel pro Seite verkleinert. In der veröffentlichten App liegen sie im Supabase-Fotospeicher, das Rezept merkt sich nur den Link. Ältere Fotos, die noch im Rezept selbst stecken, zieht die App beim Öffnen automatisch in den Fotospeicher um. Du kannst sie beim Bearbeiten ersetzen oder entfernen. Bereits vorhandene Rezepte ohne Foto funktionieren weiterhin.
 - Der Browser bietet nur begrenzten Speicherplatz. Wenn er voll ist, zeigt die App eine Fehlermeldung und behält deine Eingaben. Entferne dann gegebenenfalls das ausgewählte Foto und speichere erneut.
 
 ## Labels und Filter
@@ -41,6 +41,19 @@ Du vergibst die Labels selbst. Sie werden nicht automatisch aus den Zutaten erka
 Über der Rezeptliste findest du dieselben Labels als Filter. Alle ausgewählten Labels müssen passen: „Mittagessen“ und „Schnell (bis 30 Min.)“ zeigen zum Beispiel nur schnelle Mittagessen. Die Namenssuche lässt sich damit kombinieren. „Suche und Filter zurücksetzen“ zeigt wieder alle Rezepte.
 
 Deine bisherigen Rezepte bleiben erhalten und haben zunächst keine Labels. Über „Bearbeiten“ kannst du sie nachträglich zuordnen. Nach dem Speichern werden Suche und Filter zurückgesetzt, damit das gespeicherte Rezept sichtbar ist.
+
+## Wochenplan und Einkaufsliste
+
+- „Hamster hat Hunger“ zeigt eure Rezepte als Kartenstapel. Wisch nach rechts für „Gefällt mir“, nach links für „Gefällt mir nicht“. Die Knöpfe und die Pfeiltasten machen dasselbe. „Rückgängig“ holt die letzte Karte zurück.
+- Mit „Nur zeigen“ wischst du nur durch Rezepte mit einem bestimmten Label, zum Beispiel „Vegetarisch“.
+- In der Wochenliste stellst du mit − und + ein, für wie viele Portionen ihr ein Gericht kocht. Die Einkaufsliste rechnet die Mengen danach um.
+- „Neue Woche starten“ leert Wochenliste, abgehakte Zutaten und erledigte eigene Artikel.
+- Die Einkaufsliste fasst gleiche Zutaten zusammen, zum Beispiel 200 g und 500 g Mehl zu 700 g. Stückzahlen werden aufgerundet. Abgehaktes rutscht nach unten.
+- Mit „Immer da“ merkst du dir Vorräte wie Salz oder Öl. Sie stehen dann eingeklappt unter „Hast du meistens da“. Salz, Pfeffer und Wasser sind von Anfang an dort.
+
+### Gemeinsam planen
+
+Wochenliste und Einkaufsliste gehören zu einem Haushalt. Öffne im Menü „Gemeinsam planen“, tippe auf „Link teilen“ und öffne den Link auf dem zweiten Handy. Ab dann sehen beide Geräte dieselbe Auswahl und dieselben Häkchen. Änderungen vom anderen Handy erscheinen nach wenigen Sekunden, solange die Ansicht offen ist. Nutzt du die App vom Home-Bildschirm, füge den Link dort unter „Link oder Code vom anderen Gerät“ ein, weil Safari und die Home-Bildschirm-App getrennt speichern. Hebe den Link auf: Damit verbindest du ein Gerät wieder, falls es seine Daten verliert.
 
 ## Portionen umrechnen
 
@@ -59,7 +72,10 @@ Die Umrechnung verändert nur die Anzeige, nicht das gespeicherte Original. Bei 
 - `app.js`: das Verhalten – Speichern, Anzeigen und Suchen.
 - `portions.js`: das Erkennen und Umrechnen von Zutatenmengen.
 - `cloud.js`: Supabase-Verbindung und Datenbankzugriffe.
+- `shopping.js`: Einkaufsliste mit Zusammenfassen, Vorrat und Abhaken.
 - `supabase-schema.sql`: Tabelle und Zugriffsregeln für Rezepte.
+- `supabase-weekly-plan.sql`, `supabase-weekly-limit.sql`, `supabase-shopping-items.sql`: Wochenplan und Einkaufsliste.
+- `supabase-optimierungen.sql`: Papierkorb, Portionen im Wochenplan, Vorrat und Fotospeicher.
 
 Zum Lernen kannst du `index.html` im Editor öffnen und „Mein Rezeptbuch“ durch einen eigenen Namen ersetzen. Speichere die Datei und lade die Seite im Browser neu.
 
@@ -67,7 +83,11 @@ Zum Lernen kannst du `index.html` im Editor öffnen und „Mein Rezeptbuch“ du
 
 Öffne auf jedem Gerät dieselbe GitHub-Pages-Adresse. Rezepte und Fotos werden in einem gemeinsamen Supabase-Rezeptbuch gespeichert. Die geöffnete App lädt Änderungen auf anderen Geräten ungefähr alle 15 Sekunden nach.
 
-Das veröffentlichte Rezeptbuch ist öffentlich. Jeder Besucher kann Rezepte lesen, hinzufügen, bearbeiten und löschen. Beim direkten Öffnen der lokalen HTML-Datei speichert die App im aktuellen Browser.
+Das veröffentlichte Rezeptbuch ist öffentlich. Jeder Besucher kann Rezepte lesen, hinzufügen, bearbeiten und in den Papierkorb legen.
+
+### Sicherung
+
+Eine GitHub Action (`.github/workflows/supabase-backup.yml`) lädt jede Nacht alle Rezepte als `rezepte.json` herunter und bewahrt die Datei 90 Tage auf. Du findest sie auf GitHub unter „Actions“, „Rezepte sichern“, im jeweiligen Lauf unter „Artifacts“. Zum Zurückspielen entpackst du die Datei und wählst sie unter „Synchronisierung & Import“ bei „Rezepte aus einer Exportdatei übernehmen“ aus. Beim direkten Öffnen der lokalen HTML-Datei speichert die App im aktuellen Browser.
 
 ## Lokale Rezepte übernehmen
 
@@ -77,4 +97,4 @@ Das veröffentlichte Rezeptbuch ist öffentlich. Jeder Besucher kann Rezepte les
 
 ## Änderungen veröffentlichen
 
-`index.html` bindet `style.css` und alle eigenen Skripte mit derselben Versionsnummer ein, zum Beispiel `app.js?v=20261129-1`. Erhöhe diese Nummer bei jeder Änderung an CSS oder JavaScript überall gleichzeitig, damit iPhone und iPad nicht weiter eine alte Datei aus dem Cache verwenden.
+`index.html` bindet `style.css` und alle eigenen Skripte mit derselben Versionsnummer ein, zum Beispiel `app.js?v=20261129-3`. Erhöhe diese Nummer bei jeder Änderung an CSS oder JavaScript überall gleichzeitig, damit iPhone und iPad nicht weiter eine alte Datei aus dem Cache verwenden.

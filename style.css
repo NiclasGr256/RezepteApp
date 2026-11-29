@@ -251,3 +251,45 @@ footer { max-width: 960px; padding: 24px 16px; }
 #shopping-list input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #245b43; }
 #shopping-list input:checked + span { text-decoration: line-through; color: var(--muted); }
 #shopping-list small { display: block; color: var(--muted); }
+
+/* Swipen wie bei einer Kartenauswahl */
+.hunger-filter-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.hunger-filter-row label { margin: 0; flex: none; }
+.hunger-filter-row select { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #e2e5eb; border-radius: 12px; background: var(--surface, #fff); color: inherit; font: inherit; }
+.hunger-card { position: relative; will-change: transform; cursor: grab; --like: 0; --nope: 0; }
+.hunger-card:active { cursor: grabbing; }
+.hunger-card.animating { transition: transform 0.22s ease-out; }
+.hunger-card.arriving { animation: hunger-arrive 0.2s ease-out; }
+@keyframes hunger-arrive { from { transform: scale(0.94); opacity: 0.4; } to { transform: none; opacity: 1; } }
+.hunger-stamp { position: absolute; top: 18px; z-index: 1; padding: 6px 12px; border: 3px solid; border-radius: 10px; font-weight: 800; font-size: 1.4rem; letter-spacing: 2px; background: #ffffffd9; pointer-events: none; }
+.hunger-stamp.like { left: 16px; color: #245b43; transform: rotate(-12deg); opacity: var(--like); }
+.hunger-stamp.nope { right: 16px; color: #923e2d; transform: rotate(12deg); opacity: var(--nope); }
+.hunger-card .recipe-label-badges { justify-content: center; margin: 0 16px 10px; }
+.hunger-card .recipe-label-badges:empty { display: none; }
+.hunger-undo { margin-top: 8px; }
+.hunger-week-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hunger-week-actions button { flex: 1 1 160px; margin: 0; }
+.week-portions { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
+.week-portions span { min-width: 4.5em; text-align: center; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.hunger-week li .week-portions button { width: 36px; min-height: 36px; padding: 0; }
+@media (prefers-reduced-motion: reduce) { .hunger-card.animating, .hunger-card.arriving { transition: none; animation: none; } }
+
+/* Einkaufsliste */
+.shopping-progress { margin: 14px 0 0; font-weight: 600; }
+.shopping-progress:empty { display: none; }
+#shopping-list li:has(input:checked) { opacity: 0.7; }
+.shopping-pantry summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.shopping-pantry ul { margin: 0; padding: 0; list-style: none; }
+.shopping-pantry li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.shopping-pantry label { display: flex; flex: 1; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 8px 0; cursor: pointer; }
+.shopping-pantry input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #245b43; }
+.shopping-pantry input:checked + span { text-decoration: line-through; color: var(--muted); }
+.shopping-pantry small, #trash-list small { display: block; color: var(--muted); }
+button.pantry-toggle { width: auto; margin: 0; padding: 8px 10px; font-size: 0.8125rem; font-weight: 500; flex: none; }
+#shopping-dialog > button[data-show-household] { margin-top: 20px; }
+#household-dialog input[readonly] { font-size: 0.875rem; }
+#shopping-list label > span, .shopping-pantry label > span { color: var(--text); font-size: 1rem; font-weight: 500; }
+#shopping-list label > span small, .shopping-pantry label > span small { font-size: 0.75rem; font-weight: 400; }
+#shopping-list input:checked + span, .shopping-pantry input:checked + span { color: var(--muted); }
+button.pantry-toggle { background: transparent; color: var(--muted); padding: 6px 8px; min-height: 36px; font-size: 0.75rem; }
+button.pantry-toggle:hover { background: #f1f2f5; }

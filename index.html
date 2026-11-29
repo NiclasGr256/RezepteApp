@@ -7,13 +7,12 @@
   <title>Mein Rezeptbuch</title>
   <link rel="icon" type="image/png" sizes="32x32" href="hamster-icon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="hamster-icon-180.png">
-  <link rel="stylesheet" href="style.css?v=20261129-2">
-  <script src="portions.js?v=20261129-2" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0" defer></script>
-  <script src="cloud.js?v=20261129-2" defer></script>
-  <script src="app.js?v=20261129-2" defer></script>
-  <script src="ui.js?v=20261129-2" defer></script>
-  <script src="shopping.js?v=20261129-2" defer></script>
+  <link rel="stylesheet" href="style.css?v=20261129-3">
+  <script src="portions.js?v=20261129-3" defer></script>
+  <script src="cloud.js?v=20261129-3" defer></script>
+  <script src="app.js?v=20261129-3" defer></script>
+  <script src="ui.js?v=20261129-3" defer></script>
+  <script src="shopping.js?v=20261129-3" defer></script>
 </head>
 <body>
   <nav class="app-bar" aria-label="Hauptnavigation">
@@ -29,8 +28,10 @@
         <button id="show-recipes" class="nav-item active" type="button" aria-current="page">Meine Rezepte</button>
         <button id="show-hungry-hamster" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="hungry-hamster-dialog">Hamster hat Hunger</button>
         <button id="show-shopping" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="shopping-dialog">Einkaufsliste</button>
+        <button id="show-household" class="nav-item" type="button" data-show-household>Gemeinsam planen</button>
         <button id="menu-new-recipe" class="nav-item" type="button">Neues Rezept</button>
         <button id="show-account" class="nav-item" type="button">Synchronisierung &amp; Import</button>
+        <button id="show-trash" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="trash-dialog">Papierkorb</button>
       </nav>
       <p class="drawer-note">Deine Lieblingsrezepte.<br>Auf dem iPhone und beim Kochen auf dem iPad.</p>
     </dialog>
@@ -105,19 +106,27 @@
       <h2 id="hunger-title">Hamster hat Hunger</h2>
       <button type="button" class="secondary" data-close-dialog>Schließen</button>
     </div>
+    <div class="hunger-filter-row">
+      <label for="hunger-filter">Nur zeigen</label>
+      <select id="hunger-filter"><option value="">Alle Rezepte</option></select>
+    </div>
     <p id="hunger-empty" role="status" hidden></p>
     <article class="hunger-card" id="hunger-card" aria-live="polite" aria-atomic="true" hidden>
       <div class="hunger-picture">
         <img id="hunger-photo" alt="" draggable="false" hidden>
         <img id="hunger-placeholder" src="hamster-icon-180.png" alt="Kein Rezeptfoto vorhanden" width="96" height="96" draggable="false">
       </div>
+      <span class="hunger-stamp like" aria-hidden="true">LECKER</span>
+      <span class="hunger-stamp nope" aria-hidden="true">NÄ</span>
       <h3 id="hunger-recipe-title"></h3>
+      <div id="hunger-labels" class="recipe-label-badges"></div>
       <p id="hunger-position"></p>
     </article>
     <div class="hunger-controls" id="hunger-controls" hidden>
       <button class="secondary" type="button" id="hunger-previous">← Gefällt mir nicht</button>
       <button type="button" id="hunger-next">Gefällt mir →</button>
     </div>
+    <button id="hunger-undo" class="secondary hunger-undo" type="button" hidden>↶ Rückgängig</button>
     <p id="hunger-feedback" class="storage-note" role="status"></p>
     <section class="hunger-week" aria-labelledby="hunger-week-title">
       <h3 id="hunger-week-title">Meine Wochenliste</h3>
@@ -131,6 +140,10 @@
       </form>
       <p id="hunger-week-empty" class="storage-note">Rezepte, die dir gefallen, erscheinen hier.</p>
       <ul id="hunger-week-list"></ul>
+      <div class="hunger-week-actions">
+        <button id="hunger-new-week" class="secondary" type="button" hidden>Neue Woche starten</button>
+        <button class="secondary" type="button" data-show-household>Gemeinsam planen</button>
+      </div>
     </section>
   </dialog>
   <dialog id="shopping-dialog" class="sheet hunger-sheet" aria-labelledby="shopping-title">
@@ -152,9 +165,40 @@
         </div>
       </form>
     </div>
+    <p id="shopping-progress" class="shopping-progress" aria-live="polite"></p>
     <p id="shopping-status" class="storage-note" role="status"></p>
     <p id="shopping-empty" class="storage-note" hidden>Füge einen Artikel hinzu oder wähle Rezepte für deine Wochenliste aus.</p>
     <div id="shopping-list" class="hunger-week"></div>
+    <details id="shopping-pantry" class="shopping-pantry hunger-week" hidden></details>
+    <button class="secondary" type="button" data-show-household>Gemeinsam planen</button>
+  </dialog>
+  <dialog id="household-dialog" class="sheet hunger-sheet" aria-labelledby="household-title">
+    <div class="sheet-heading">
+      <h2 id="household-title">Gemeinsam planen</h2>
+      <button type="button" class="secondary" data-close-dialog>Schließen</button>
+    </div>
+    <p>Wochenliste und Einkaufsliste sind auf allen Geräten gleich, die mit demselben Haushalt verbunden sind. Schick diesen Link an das zweite Handy und öffne ihn dort.</p>
+    <label for="household-link">Euer Haushalts-Link</label>
+    <input id="household-link" readonly>
+    <button id="household-share" type="button">Link teilen</button>
+    <p class="storage-note">Tipp: Hebe den Link auf. Falls ein Gerät seine Daten verliert, verbindest du es damit wieder.</p>
+    <form id="household-join" class="hunger-week">
+      <label for="household-code">Link oder Code vom anderen Gerät</label>
+      <div class="shopping-add-row">
+        <input id="household-code" required autocomplete="off" placeholder="Link hier einfügen">
+        <button type="submit">Verbinden</button>
+      </div>
+    </form>
+    <p id="household-status" class="storage-note" role="status"></p>
+  </dialog>
+  <dialog id="trash-dialog" class="sheet hunger-sheet" aria-labelledby="trash-title">
+    <div class="sheet-heading">
+      <h2 id="trash-title">Papierkorb</h2>
+      <button type="button" class="secondary" data-close-dialog>Schließen</button>
+    </div>
+    <p class="storage-note">Gelöschte Rezepte bleiben hier, bis du sie wiederherstellst.</p>
+    <p id="trash-status" class="storage-note" role="status"></p>
+    <div class="hunger-week"><ul id="trash-list"></ul></div>
   </dialog>
   <dialog id="cooking-dialog" class="sheet cooking-sheet" aria-labelledby="cooking-title">
     <div class="sheet-heading"><div><p class="eyebrow">ZEIT ZUM KOCHEN</p><h2 id="cooking-title"></h2></div><button type="button" class="secondary" data-close-dialog>Kochansicht schließen</button></div>

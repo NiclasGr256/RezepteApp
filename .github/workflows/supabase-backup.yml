@@ -1,0 +1,42 @@
+name: Rezepte sichern
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Alle Rezepte herunterladen
+        env:
+          SUPABASE_URL: https://toqdzgxitihqxywwyoqd.supabase.co
+          SUPABASE_KEY: sb_publishable_W681rZjSREDHEFZUm6ieRg_RuKV2EJy
+        run: |
+          set -euo pipefail
+          mkdir backup
+          # Seitenweise laden, damit auch viele Rezepte mit Fotos sicher ankommen.
+          echo '[]' > backup/rezepte.json
+          offset=0
+          while :; do
+            curl --fail --silent --show-error --retry 3 \
+              -H "apikey: $SUPABASE_KEY" \
+              "$SUPABASE_URL/rest/v1/shared_recipes?select=*&order=created_at.asc,id.asc&limit=20&offset=$offset" > page.json
+            count=$(jq length page.json)
+            jq -s '.[0] + .[1]' backup/rezepte.json page.json > merged.json && mv merged.json backup/rezepte.json
+            [ "$count" -lt 20 ] && break
+            offset=$((offset + 20))
+          done
+          total=$(jq length backup/rezepte.json)
+          echo "$total Rezepte gesichert."
+          [ "$total" -gt 0 ] || { echo "Keine Rezepte gefunden, Sicherung wirkt unvollständig."; exit 1; }
+      - name: Sicherung 90 Tage aufbewahren
+        uses: actions/upload-artifact@v4
+        with:
+          name: rezepte-${{ github.run_number }}
+          path: backup/rezepte.json
+          retention-days: 90

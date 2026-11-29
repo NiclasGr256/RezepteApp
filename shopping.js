@@ -3,6 +3,8 @@ const shoppingList = document.querySelector('#shopping-list');
 const shoppingGrouping = document.querySelector('#shopping-grouping');
 const shoppingEmpty = document.querySelector('#shopping-empty');
 const shoppingStatus = document.querySelector('#shopping-status');
+const shoppingPantryList = document.querySelector('#shopping-pantry');
+const shoppingProgress = document.querySelector('#shopping-progress');
 const shoppingForm = document.querySelector('#shopping-add');
 const shoppingInput = document.querySelector('#shopping-item');
 const customShoppingKey = 'rezeptbuch-eigene-einkaufsartikel-v1';
@@ -34,27 +36,140 @@ function shoppingDepartment(name) {
   return priorities.find(index => shoppingDepartments[index][1].test(name)) ?? 9;
 }
 
+
+const shoppingUnits = [
+  [/^(?:g|gr\.?|gramm)$/i, 'g', 1], [/^kg$/i, 'g', 1000], [/^mg$/i, 'g', 0.001],
+  [/^(?:ml)$/i, 'ml', 1], [/^(?:l|liter)$/i, 'ml', 1000], [/^cl$/i, 'ml', 10],
+  [/^el$/i, 'EL', 1], [/^tl$/i, 'TL', 1], [/^prisen?$/i, 'Prise', 1],
+  [/^dosen?$/i, 'Dose', 1], [/^(?:packung(?:en)?|pck\.?|päckchen|pkg\.?)$/i, 'Packung', 1],
+  [/^bund$/i, 'Bund', 1], [/^scheiben?$/i, 'Scheibe', 1], [/^zehen?$/i, 'Zehe', 1],
+  [/^becher$/i, 'Becher', 1], [/^(?:glas|gläser)$/i, 'Glas', 1], [/^tassen?$/i, 'Tasse', 1],
+  [/^(?:stk\.?|stück)$/i, '', 1]
+];
+const shoppingFractions = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 };
+
+function shoppingAmount(text) {
+  const fraction = text.slice(-1);
+  if (shoppingFractions[fraction]) return Number(text.slice(0, -1).trim() || 0) + shoppingFractions[fraction];
+  if (text.includes('/')) {
+    const parts = text.replace(/\s*\/\s*/g, '/').trim().split(/\s+/);
+    const [top, bottom] = parts.at(-1).split('/').map(Number);
+    return bottom ? (parts.length === 2 ? Number(parts[0]) : 0) + top / bottom : NaN;
+  }
+  return Number(text.replace(',', '.'));
+}
+
+// Zerlegt „1,5 kg Kartoffeln, festkochend“ in Menge, Einheit und Zutat.
+function parseShoppingLine(text) {
+  const match = text.match(/^(\d+\s+\d+\s*\/\s*\d+|\d+\s*[½⅓⅔¼¾⅛⅜⅝⅞]|\d+\s*\/\s*\d+|\d+(?:[,.]\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞])\s*(.*)$/u);
+  if (!match) return { quantity: null, unit: '', name: shoppingIngredientName(text) };
+  let [, amount, rest] = match;
+  if (/^(?:[-–—]|bis\b|[x×]\s*\d)/iu.test(rest)) return { quantity: null, unit: '', name: shoppingIngredientName(text), range: true };
+  let quantity = shoppingAmount(amount);
+  let unit = '';
+  const word = rest.match(/^([A-Za-zÄÖÜäöüß]+\.?)\s+(?:von\s+)?(.*)$/u);
+  if (word) {
+    const known = shoppingUnits.find(([pattern]) => pattern.test(word[1]));
+    if (known) {
+      unit = known[1];
+      quantity *= known[2];
+      rest = word[2];
+    }
+  }
+  if (!Number.isFinite(quantity)) return { quantity: null, unit: '', name: shoppingIngredientName(text) };
+  return { quantity, unit, name: rest.replace(/\s*[,;(].*$/u, '').trim() || text };
+}
+
+// Einfacher Schlüssel, damit „Zwiebel“ und „Zwiebeln“ zusammenfallen.
+function shoppingKey(name) {
+  const key = name.toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
+  if (key === 'eier' || key === 'ei') return 'ei';
+  return key.length > 4 ? key.replace(/(?:en|n|e|s)$/u, '') : key;
+}
+
+function formatShoppingQuantity(quantity, unit) {
+  // Halbe Zwiebeln oder Dosen kauft man nicht: Stückzahlen aufrunden.
+  let value = ['', 'Dose', 'Packung', 'Bund', 'Zehe', 'Becher', 'Glas', 'Scheibe'].includes(unit) ? Math.ceil(quantity - 1e-9) : quantity;
+  let shown = unit;
+  if (unit === 'g' && value >= 1000) { value /= 1000; shown = 'kg'; }
+  if (unit === 'ml' && value >= 1000) { value /= 1000; shown = 'l'; }
+  const number = value.toLocaleString('de-DE', { maximumFractionDigits: value < 10 ? 2 : 0, useGrouping: false });
+  return shown ? number + ' ' + shown : number;
+}
+
+// Zutaten aller Wochenrezepte mit den geplanten Portionen umrechnen.
+function weeklyShoppingSources() {
+  const sources = [];
+  for (const recipe of recipes) {
+    const key = hungerRecipeKey(recipe);
+    if (!hungerLikes.has(key)) continue;
+    const original = validServings(recipe.servings) ? recipe.servings : null;
+    const desired = plannedServings(recipe);
+    const factor = original && desired ? desired / original : 1;
+    recipe.ingredients.split(/\r?\n/).forEach((line, index) => {
+      const text = line.trim();
+      if (!text) return;
+      const parsed = parseShoppingLine(text);
+      if (parsed.quantity !== null) parsed.quantity *= factor;
+      sources.push({ recipe, index, text, ...parsed, checked: shoppingChecks.get(key)?.get(index) === text,
+        shown: factor === 1 ? text : scaleIngredient(text, original, desired).text });
+    });
+  }
+  return sources;
+}
+
+function aggregateShoppingSources(sources) {
+  const groups = new Map();
+  for (const source of sources) {
+    const key = shoppingKey(source.name) + '|' + (source.quantity === null ? (source.range ? source.text : '') : source.unit);
+    if (!groups.has(key)) groups.set(key, { key: shoppingKey(source.name), name: source.name, sources: [], quantity: 0, unit: source.unit, counted: source.quantity !== null });
+    const group = groups.get(key);
+    group.sources.push(source);
+    // Bei mehreren Schreibweisen gewinnt die längere, meist die Mehrzahl.
+    if (source.name.length > group.name.length) group.name = source.name;
+    if (group.counted) group.quantity += source.quantity;
+  }
+  return [...groups.values()].map(group => {
+    const titles = [...new Set(group.sources.map(source => source.recipe.title))];
+    return {
+      key: group.key,
+      name: group.name,
+      sources: group.sources,
+      text: group.counted ? formatShoppingQuantity(group.quantity, group.unit) + ' ' + group.name
+        : group.sources.length === 1 ? group.sources[0].text : group.name,
+      detail: titles.join(', '),
+      checked: group.sources.every(source => source.checked)
+    };
+  });
+}
+
 function groupShoppingEntries(entries, mode) {
   const groups = new Map();
   for (const entry of entries) {
-    const key = mode === 'recipe' ? entry.recipe?.id ?? entry.recipe ?? 'custom' : shoppingDepartment(entry.name);
+    const key = mode === 'recipe' ? entry.sources?.[0].recipe.id ?? entry.sources?.[0].recipe.title ?? 'custom' : shoppingDepartment(entry.name);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(entry);
   }
-  if (mode === 'recipe') {
-    return [...groups.values()].map(items => ({ title: items[0].recipe?.title ?? 'Eigene Artikel', items }));
-  }
   const compare = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+  // Erledigtes rutscht nach unten, damit Offenes oben bleibt.
+  const order = (a, b) => Number(a.checked) - Number(b.checked) || (mode === 'recipe' ? 0 : compare.compare(a.name, b.name));
+  if (mode === 'recipe') {
+    return [...groups.values()].map(items => ({ title: items[0].sources?.[0].recipe.title ?? 'Eigene Artikel', items: items.sort(order) }));
+  }
   return [...groups.entries()].sort(([a], [b]) => a - b).map(([index, items]) => ({
     title: shoppingDepartments[index][0],
-    items: items.sort((a, b) => compare.compare(a.name, b.name))
+    items: items.sort(order)
   }));
 }
 
+async function fetchCustomShoppingItems() {
+  return cloudPlanEnabled
+    ? loadPlanRows('shopping_items?select=id,name,checked&order=added_at.asc,id.asc')
+    : readLocalJson(customShoppingKey, []);
+}
+
 async function loadCustomShoppingItems() {
-  customShoppingItems = cloudPlanEnabled
-    ? await loadPlanRows('shopping_items?select=id,name,checked&order=added_at.asc,id.asc')
-    : JSON.parse(localStorage.getItem(customShoppingKey) ?? '[]');
+  customShoppingItems = await fetchCustomShoppingItems();
 }
 
 async function saveCustomShoppingItem(item, action) {
@@ -73,91 +188,118 @@ async function saveCustomShoppingItem(item, action) {
   }, shoppingStatus);
 }
 
-async function saveRecipeShoppingCheck(entry, checked) {
+// Eine zusammengefasste Zeile hakt alle Rezeptzeilen dahinter ab.
+async function saveRecipeShoppingChecks(sources, checked) {
   return changeHungerPlan(async () => {
-    const { recipe, index, text } = entry;
-    const key = hungerRecipeKey(recipe);
-    const lines = new Map(shoppingChecks.get(key));
-    if (checked) lines.set(index, text);
-    else lines.delete(index);
+    const changed = sources.filter(source => source.checked !== checked);
     if (cloudPlanEnabled) {
       if (checked) {
         await planRequest('shopping_checks', { method: 'POST', merge: true,
-          rows: [{ recipe_id: recipe.id, line_index: index, ingredient: text }] });
+          rows: changed.map(({ recipe, index, text }) => ({ recipe_id: recipe.id, line_index: index, ingredient: text })) });
       } else {
-        await planRequest('shopping_checks?recipe_id=eq.' + encodeURIComponent(recipe.id) +
-          '&line_index=eq.' + index, { method: 'DELETE' });
+        for (const { recipe, index } of changed) {
+          await planRequest('shopping_checks?recipe_id=eq.' + encodeURIComponent(recipe.id) +
+            '&line_index=eq.' + index, { method: 'DELETE' });
+        }
       }
-    } else {
-      const updated = new Map(shoppingChecks).set(key, lines);
+    }
+    const updated = new Map([...shoppingChecks].map(([key, lines]) => [key, new Map(lines)]));
+    for (const { recipe, index, text } of changed) {
+      const key = hungerRecipeKey(recipe);
+      if (!updated.has(key)) updated.set(key, new Map());
+      if (checked) updated.get(key).set(index, text);
+      else updated.get(key).delete(index);
+    }
+    if (!cloudPlanEnabled) {
       localStorage.setItem(shoppingStorageKey, JSON.stringify([...updated].map(([id, rows]) => [id, [...rows]])));
     }
-    shoppingChecks.set(key, lines);
+    shoppingChecks = updated;
   }, shoppingStatus);
 }
 
-function renderShoppingList() {
-  const entries = [];
-  for (const recipe of recipes) {
-    const key = hungerRecipeKey(recipe);
-    if (!hungerLikes.has(key)) continue;
-    recipe.ingredients.split(/\r?\n/).forEach((line, index) => {
-      const text = line.trim();
-      if (text) entries.push({ recipe, text, index, name: shoppingIngredientName(text),
-        checked: shoppingChecks.get(key)?.get(index) === text });
+function shoppingRow(entry, { inPantry = false } = {}) {
+  const item = element('li');
+  const label = element('label');
+  const checkbox = element('input');
+  const description = element('span', entry.text);
+  checkbox.type = 'checkbox';
+  checkbox.checked = entry.checked;
+  checkbox.addEventListener('change', async () => {
+    const checked = checkbox.checked;
+    checkbox.disabled = true;
+    const saved = entry.custom
+      ? await saveCustomShoppingItem({ ...entry.custom, checked }, 'check')
+      : await saveRecipeShoppingChecks(entry.sources, checked);
+    checkbox.disabled = false;
+    if (!saved) {
+      checkbox.checked = entry.checked;
+      return;
+    }
+    shoppingStatus.textContent = '';
+    renderShoppingList();
+  });
+  if (entry.detail) description.append(element('small', entry.detail));
+  label.append(checkbox, description);
+  item.append(label);
+  if (entry.custom) {
+    const remove = element('button', 'Entfernen', 'secondary');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', entry.text + ' entfernen');
+    remove.addEventListener('click', async () => {
+      if (!await saveCustomShoppingItem(entry.custom, 'remove')) return;
+      renderShoppingList();
+      shoppingInput.focus();
+      shoppingStatus.textContent = 'Artikel entfernt.';
     });
+    item.append(remove);
+  } else if (shoppingGrouping.value === 'ingredient') {
+    const toggle = element('button', inPantry ? 'Auf die Liste' : 'Immer da', 'secondary pantry-toggle');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-label', inPantry ? `${entry.name} wieder auf die Einkaufsliste setzen` : `${entry.name} als Vorrat merken`);
+    toggle.addEventListener('click', async () => {
+      const updated = new Set(pantry);
+      if (inPantry) updated.delete(entry.key);
+      else updated.add(entry.key);
+      if (!await savePantry(updated)) return;
+      shoppingStatus.textContent = inPantry ? `${entry.name} steht wieder auf der Liste.` : `${entry.name} steht jetzt unter „Hast du meistens da“.`;
+      renderShoppingList();
+    });
+    item.append(toggle);
   }
+  return item;
+}
+
+function renderShoppingList() {
+  const mode = shoppingGrouping.value;
+  const sources = weeklyShoppingSources();
+  const recipeEntries = mode === 'recipe'
+    ? sources.map(source => ({ key: shoppingKey(source.name), name: source.name, text: source.shown, sources: [source], checked: source.checked }))
+    : aggregateShoppingSources(sources);
+  const pantryEntries = mode === 'ingredient' ? recipeEntries.filter(entry => pantry.has(entry.key)) : [];
+  const entries = recipeEntries.filter(entry => !pantryEntries.includes(entry));
   for (const custom of customShoppingItems) {
     entries.push({ custom, text: custom.name, name: shoppingIngredientName(custom.name), checked: custom.checked });
   }
 
   shoppingList.replaceChildren();
-  shoppingEmpty.hidden = entries.length > 0 || !hungerPlanReady;
-  for (const { title, items } of groupShoppingEntries(entries, shoppingGrouping.value)) {
+  shoppingEmpty.hidden = entries.length + pantryEntries.length > 0 || !hungerPlanReady;
+  const open = entries.filter(entry => !entry.checked).length;
+  shoppingProgress.textContent = !entries.length ? '' : open ? `Noch ${open} von ${entries.length} Artikeln offen` : 'Alles im Wagen!';
+  for (const { title, items } of groupShoppingEntries(entries, mode)) {
     const group = element('section');
     const list = element('ul');
-    for (const entry of items) {
-      const item = element('li');
-      const label = element('label');
-      const checkbox = element('input');
-      const description = element('span', entry.text);
-      checkbox.type = 'checkbox';
-      checkbox.checked = entry.checked;
-      checkbox.addEventListener('change', async () => {
-        const checked = checkbox.checked;
-        checkbox.disabled = true;
-        const saved = entry.custom
-          ? await saveCustomShoppingItem({ ...entry.custom, checked }, 'check')
-          : await saveRecipeShoppingCheck(entry, checked);
-        if (saved) {
-          entry.checked = checked;
-          if (entry.custom) entry.custom = { ...entry.custom, checked };
-          shoppingStatus.textContent = '';
-        }
-        checkbox.checked = entry.checked;
-        checkbox.disabled = false;
-      });
-      if (shoppingGrouping.value === 'ingredient' && entry.recipe) {
-        description.append(element('small', entry.recipe.title));
-      }
-      label.append(checkbox, description);
-      item.append(label);
-      if (entry.custom) {
-        const remove = element('button', 'Entfernen', 'secondary');
-        remove.type = 'button';
-        remove.setAttribute('aria-label', entry.text + ' entfernen');
-        remove.addEventListener('click', async () => {
-          if (!await saveCustomShoppingItem(entry.custom, 'remove')) return;
-          renderShoppingList();
-          shoppingInput.focus();
-          shoppingStatus.textContent = 'Artikel entfernt.';
-        });
-        item.append(remove);
-      }
-      list.append(item);
-    }
+    for (const entry of items) list.append(shoppingRow(entry));
     group.append(element('h3', title), list);
     shoppingList.append(group);
+  }
+
+  shoppingPantryList.replaceChildren();
+  shoppingPantryList.hidden = !pantryEntries.length;
+  if (pantryEntries.length) {
+    const summary = element('summary', `Hast du meistens da (${pantryEntries.length})`);
+    const list = element('ul');
+    for (const entry of pantryEntries.sort((a, b) => a.name.localeCompare(b.name, 'de'))) list.append(shoppingRow(entry, { inPantry: true }));
+    shoppingPantryList.append(summary, element('p', 'Kurz prüfen, ob noch genug da ist.', 'storage-note'), list);
   }
 }
 
@@ -169,6 +311,7 @@ document.querySelector('#show-shopping').addEventListener('click', async () => {
   shoppingForm.inert = true;
   shoppingList.hidden = true;
   shoppingEmpty.hidden = true;
+  shoppingPantryList.hidden = true;
   shoppingStatus.textContent = 'Einkaufsliste wird geladen …';
   shoppingDialog.showModal();
   try {
@@ -185,7 +328,10 @@ document.querySelector('#show-shopping').addEventListener('click', async () => {
   }
 });
 
-shoppingGrouping.addEventListener('change', renderShoppingList);
+shoppingGrouping.addEventListener('change', () => {
+  shoppingStatus.textContent = '';
+  renderShoppingList();
+});
 document.addEventListener('recipes-rendered', () => {
   if (shoppingDialog.open && hungerPlanReady) renderShoppingList();
 });
