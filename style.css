@@ -286,8 +286,6 @@ footer { max-width: 960px; padding: 24px 16px; }
 .shopping-pantry input:checked + span { text-decoration: line-through; color: var(--muted); }
 .shopping-pantry small, #trash-list small { display: block; color: var(--muted); }
 button.pantry-toggle { width: auto; margin: 0; padding: 8px 10px; font-size: 0.8125rem; font-weight: 500; flex: none; }
-#shopping-dialog > button[data-show-household] { margin-top: 20px; }
-#household-dialog input[readonly] { font-size: 0.875rem; }
 #shopping-list label > span, .shopping-pantry label > span { color: var(--text); font-size: 1rem; font-weight: 500; }
 #shopping-list label > span small, .shopping-pantry label > span small { font-size: 0.75rem; font-weight: 400; }
 #shopping-list input:checked + span, .shopping-pantry input:checked + span { color: var(--muted); }
