@@ -14,6 +14,7 @@ let cloudReady = false;
 let cloudBusy = false;
 let cloudLoading = false;
 let cloudRevision = 0;
+let cloudSignature = '';
 let newRecipeId = null;
 const photoInput = document.querySelector('#photo');
 const preview = document.querySelector('#photo-preview');
@@ -236,7 +237,7 @@ function renderRecipes() {
       card.open = openCards.has(recipe.id);
     }
     const content = element('div', undefined, 'recipe-content');
-    if (typeof recipe.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(recipe.photo)) {
+    if (isRecipePhoto(recipe.photo)) {
       const photo = element('img', undefined, 'recipe-photo');
       photo.src = recipe.photo;
       photo.alt = `Foto: ${recipe.title}`;
@@ -319,7 +320,7 @@ function renderRecipes() {
       form.elements.servings.value = validServings(recipe.servings) ? recipe.servings : '';
       const labels = getLabels(recipe);
       labelInputs.forEach((input, label) => { input.checked = labels.includes(label); });
-      currentPhoto = typeof recipe.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(recipe.photo) ? recipe.photo : '';
+      currentPhoto = isRecipePhoto(recipe.photo) ? recipe.photo : '';
       showPhoto();
       document.querySelector('#form-title').textContent = 'Rezept bearbeiten';
       saveButton.textContent = 'Änderungen speichern';
@@ -331,7 +332,8 @@ function renderRecipes() {
     const remove = element('button', 'Löschen', 'danger');
     remove.type = 'button';
     remove.addEventListener('click', async () => {
-      if (!window.confirm(`„${recipe.title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.`)) return;
+      if (!window.confirm(sharedMode ? `„${recipe.title}“ in den Papierkorb verschieben? Du kannst es dort wiederherstellen.`
+        : `„${recipe.title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.`)) return;
       if (sharedMode) {
         if (!await cloudWrite(() => deleteCloudRecipe(recipe.id), status,
           'Das Rezept konnte nicht gelöscht werden. Bitte versuche es erneut.')) return;
@@ -339,7 +341,7 @@ function renderRecipes() {
       } else if (!persist(recipes.filter(item => item !== recipe))) return;
       if (editingRecipe === recipe || (recipe.id && editingRecipe?.id === recipe.id)) resetEditor();
       renderRecipes();
-      status.textContent = `„${recipe.title}“ wurde gelöscht.`;
+      status.textContent = sharedMode ? `„${recipe.title}“ liegt jetzt im Papierkorb.` : `„${recipe.title}“ wurde gelöscht.`;
       search.focus();
     });
     const cook = element('button', 'Kochen starten');
@@ -387,9 +389,10 @@ form.addEventListener('submit', async event => {
   if (sharedMode) {
     recipe.id = editingRecipe?.id ?? (newRecipeId ??= crypto.randomUUID());
     const isEdit = Boolean(editingRecipe);
-    if (!await cloudWrite(() => saveCloudRecipe(recipe, isEdit), formStatus,
+    let saved = recipe;
+    if (!await cloudWrite(async () => { saved = await saveCloudRecipe(recipe, isEdit); }, formStatus,
       'Das Rezept konnte nicht gespeichert werden. Deine Eingaben bleiben erhalten.')) return;
-    recipes = isEdit ? recipes.map(item => item.id === recipe.id ? recipe : item) : [recipe, ...recipes];
+    recipes = isEdit ? recipes.map(item => item.id === saved.id ? saved : item) : [saved, ...recipes];
   } else {
     const updated = editingRecipe ? recipes.map(item => item === editingRecipe ? recipe : item) : [recipe, ...recipes];
     if (!persist(updated)) return;
@@ -438,17 +441,23 @@ async function refreshCloudRecipes(showProgress = false) {
   updateCloudControls();
   if (showProgress) syncStatus.textContent = 'Rezepte werden geladen …';
   try {
+    // Erst prüfen, ob sich etwas geändert hat. Nur dann alle Rezepte laden.
+    const signature = await loadCloudSignature();
+    if (revision !== cloudRevision) return;
+    if (signature === cloudSignature && cloudReady && !showProgress) return;
     const loaded = await loadCloudRecipes();
     if (revision !== cloudRevision) return;
+    cloudSignature = signature;
     if (JSON.stringify(loaded) !== JSON.stringify(recipes)) {
       recipes = loaded;
       renderRecipes();
     }
+    movePhotosLater(loaded);
     if (!cloudReady || showProgress) importLocal.hidden = readLocalRecipes().length === 0;
     cloudReady = true;
     retryCloud.hidden = true;
     if (showProgress || syncStatus.dataset.connectionError) {
-      syncStatus.textContent = 'Dieses Rezeptbuch ist öffentlich. Alle Besucher können Rezepte lesen, ändern und löschen.';
+      syncStatus.textContent = 'Dieses Rezeptbuch ist öffentlich. Gelöschte Rezepte landen im Papierkorb und lassen sich wiederherstellen.';
       delete syncStatus.dataset.connectionError;
     }
   } catch {
@@ -461,6 +470,55 @@ async function refreshCloudRecipes(showProgress = false) {
     updateCloudControls();
   }
 }
+
+let photoMoveStarted = false;
+// Alte eingebettete Fotos einmal pro Sitzung im Hintergrund in den Fotospeicher verschieben.
+function movePhotosLater(list) {
+  if (photoMoveStarted || !list.some(recipe => recipe.photo?.startsWith('data:image/jpeg'))) return;
+  photoMoveStarted = true;
+  moveEmbeddedPhotos(list).then(moved => { if (moved.length) refreshCloudRecipes(); }).catch(() => {});
+}
+
+const trashDialog = document.querySelector('#trash-dialog');
+const trashList = document.querySelector('#trash-list');
+const trashStatus = document.querySelector('#trash-status');
+
+async function showTrash() {
+  trashList.replaceChildren();
+  trashStatus.textContent = 'Papierkorb wird geladen …';
+  try {
+    const deleted = await loadCloudRecipes(true);
+    trashStatus.textContent = deleted.length ? '' : 'Der Papierkorb ist leer.';
+    for (const recipe of deleted) {
+      const item = element('li');
+      const date = new Date(recipe.deleted_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+      const text = element('span', recipe.title);
+      text.append(element('small', 'Gelöscht am ' + date));
+      const restore = element('button', 'Wiederherstellen', 'secondary');
+      restore.type = 'button';
+      restore.setAttribute('aria-label', recipe.title + ' wiederherstellen');
+      restore.addEventListener('click', async () => {
+        if (!await cloudWrite(() => restoreCloudRecipe(recipe.id), trashStatus,
+          'Das Rezept konnte nicht wiederhergestellt werden. Bitte versuche es erneut.')) return;
+        item.remove();
+        trashStatus.textContent = `„${recipe.title}“ ist wieder in deinen Rezepten.`;
+        if (!trashList.childElementCount) trashStatus.textContent += ' Der Papierkorb ist leer.';
+        await refreshCloudRecipes();
+      });
+      item.append(text, restore);
+      trashList.append(item);
+    }
+  } catch {
+    trashStatus.textContent = 'Der Papierkorb konnte nicht geladen werden. Bitte versuche es erneut.';
+  }
+}
+
+document.querySelector('#show-trash').addEventListener('click', () => {
+  document.querySelector('#menu-dialog').close();
+  trashDialog.showModal();
+  showTrash();
+});
+document.querySelector('#show-trash').hidden = !sharedMode;
 
 exportLocal.addEventListener('click', () => {
   const file = new Blob([JSON.stringify(readLocalRecipes())], { type: 'application/json' });
@@ -479,7 +537,7 @@ async function importRecipes(recipesToCopy) {
     instructions: recipe.instructions,
     servings: validServings(recipe.servings) ? recipe.servings : null,
     labels: getLabels(recipe),
-    photo: typeof recipe.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(recipe.photo) ? recipe.photo : ''
+    photo: isRecipePhoto(recipe.photo) ? recipe.photo : ''
   }));
   if (!local.length) {
     syncStatus.textContent = 'Die Datei enthält keine Rezepte.';
