@@ -83,6 +83,16 @@ async function loadCloudRecipes(deleted = false) {
   }
 }
 
+// Kleine Abfrage: Hat sich seit dem letzten Laden etwas geändert?
+async function loadCloudSignature() {
+  const rows = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await restRequest(`shared_recipes?select=id,updated_at&deleted_at=is.null&order=id.asc&limit=1000&offset=${offset}`);
+    rows.push(...page);
+    if (page.length < 1000) return JSON.stringify(rows);
+  }
+}
+
 async function uploadRecipePhoto(dataUrl) {
   const blob = await (await fetch(dataUrl)).blob();
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());

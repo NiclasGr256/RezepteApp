@@ -14,6 +14,7 @@ let cloudReady = false;
 let cloudBusy = false;
 let cloudLoading = false;
 let cloudRevision = 0;
+let cloudSignature = '';
 let newRecipeId = null;
 const photoInput = document.querySelector('#photo');
 const preview = document.querySelector('#photo-preview');
@@ -440,8 +441,13 @@ async function refreshCloudRecipes(showProgress = false) {
   updateCloudControls();
   if (showProgress) syncStatus.textContent = 'Rezepte werden geladen …';
   try {
+    // Erst prüfen, ob sich etwas geändert hat. Nur dann alle Rezepte laden.
+    const signature = await loadCloudSignature();
+    if (revision !== cloudRevision) return;
+    if (signature === cloudSignature && cloudReady && !showProgress) return;
     const loaded = await loadCloudRecipes();
     if (revision !== cloudRevision) return;
+    cloudSignature = signature;
     if (JSON.stringify(loaded) !== JSON.stringify(recipes)) {
       recipes = loaded;
       renderRecipes();

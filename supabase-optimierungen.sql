@@ -5,6 +5,23 @@
 alter table public.shared_recipes add column if not exists deleted_at timestamptz;
 create index if not exists shared_recipes_active_idx on public.shared_recipes (created_at desc, id desc) where deleted_at is null;
 
+-- Änderungszeit, damit die App nur bei Änderungen alle Rezepte neu lädt.
+alter table public.shared_recipes add column if not exists updated_at timestamptz not null default now();
+create or replace function public.touch_shared_recipe()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+revoke execute on function public.touch_shared_recipe() from public, anon, authenticated;
+drop trigger if exists touch_shared_recipe on public.shared_recipes;
+create trigger touch_shared_recipe before update on public.shared_recipes
+  for each row execute function public.touch_shared_recipe();
+
 -- Wie viele Portionen pro Wochengericht gekocht werden. Leer heißt: wie im Rezept.
 alter table public.weekly_recipes add column if not exists servings integer check (servings between 1 and 1000);
 
