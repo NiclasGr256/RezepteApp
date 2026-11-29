@@ -2,25 +2,40 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#245b43">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F8FAFC">
   <title>Mein Rezeptbuch</title>
   <link rel="icon" type="image/png" sizes="32x32" href="hamster-icon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="hamster-icon-180.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261123-7">
   <script src="portions.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0" defer></script>
-  <script src="cloud.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="cloud.js?v=20261123-6" defer></script>
+  <script src="app.js?v=20261123-3" defer></script>
+  <script src="ui.js?v=20261123-7" defer></script>
+  <script src="shopping.js?v=20261123-6" defer></script>
 </head>
 <body>
-  <header class="hero">
-    <div class="brand">MEINE KÜCHE · MEINE LIEBLINGSREZEPTE</div>
-    <h1>Mein Rezeptbuch<span>.</span></h1>
-    <p>Gute Ideen sammeln. Lieblingsgerichte wiederfinden.</p>
-  </header>
+  <nav class="app-bar" aria-label="Hauptnavigation">
+    <button id="menu-toggle" class="secondary menu-toggle" type="button" aria-label="Menü öffnen" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="false"><span class="burger" aria-hidden="true"></span></button>
+    <a class="app-brand" href="#collection-title">Mein Rezeptbuch</a>
+    <img class="header-mascot" src="hamster-icon-32.png" alt="" width="32" height="32">
+  </nav>
+  <button id="new-recipe" class="fab" type="button" aria-label="Neues Rezept hinzufügen">+</button>
   <main>
-    <div class="editor-column">
+    <dialog id="menu-dialog" class="sheet menu-sheet" aria-labelledby="menu-title">
+      <div class="sheet-heading"><h2 id="menu-title">REZEPTBUCH</h2><button type="button" class="secondary drawer-close" data-close-dialog aria-label="Menü schließen">×</button></div>
+      <nav class="menu-links" aria-label="Menü">
+        <button id="show-recipes" class="nav-item active" type="button" aria-current="page">Meine Rezepte</button>
+        <button id="show-hungry-hamster" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="hungry-hamster-dialog">Hamster hat Hunger</button>
+        <button id="show-shopping" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="shopping-dialog">Einkaufsliste</button>
+        <button id="menu-new-recipe" class="nav-item" type="button">Neues Rezept</button>
+        <button id="show-account" class="nav-item" type="button">Synchronisierung &amp; Import</button>
+      </nav>
+      <p class="drawer-note">Deine Lieblingsrezepte.<br>Auf dem iPhone und beim Kochen auf dem iPad.</p>
+    </dialog>
+    <dialog id="account-dialog" class="sheet account-sheet" aria-labelledby="account-title">
+      <div class="sheet-heading"><span>DEIN REZEPTBUCH</span><button type="button" class="secondary" data-close-dialog aria-label="Synchronisierung schließen">Schließen</button></div>
       <section class="panel" aria-labelledby="account-title">
         <p class="eyebrow">AUF DEINEN GERÄTEN</p>
         <h2 id="account-title">Gemeinsames Rezeptbuch</h2>
@@ -33,6 +48,9 @@
           <input id="import-file" type="file" accept=".json,application/json">
         </div>
       </section>
+    </dialog>
+    <dialog id="editor-dialog" class="sheet editor-sheet" aria-labelledby="form-title">
+      <div class="sheet-heading"><span>DEINE REZEPTSAMMLUNG</span><button type="button" class="secondary" data-close-dialog aria-label="Rezeptformular schließen">Schließen</button></div>
       <section class="panel" aria-labelledby="form-title">
         <p class="eyebrow">ETWAS GUTES FESTHALTEN</p>
         <h2 id="form-title">Neues Rezept</h2>
@@ -62,22 +80,87 @@
         </form>
         <p id="storage-note" class="storage-note"></p>
       </section>
-    </div>
+    </dialog>
     <section class="collection" aria-labelledby="collection-title">
-      <div class="collection-heading"><div><p class="eyebrow">GESAMMELT MIT LIEBE</p><h2 id="collection-title">Deine Rezepte</h2></div><span id="count" class="badge">0 Rezepte</span></div>
+      <div class="collection-heading"><div><h2 id="collection-title">Meine Rezepte</h2><p class="collection-subtitle">Was möchtest du heute kochen?</p></div><span id="count" class="badge">0 Rezepte</span></div>
       <label class="search-label" for="search">Rezept suchen</label>
       <input type="search" id="search" placeholder="Nach einem Rezeptnamen suchen …">
+      <details class="filter-disclosure">
+      <summary id="filter-summary">Filter auswählen</summary>
       <fieldset class="labels-fieldset filter-panel" aria-describedby="filter-hint">
         <legend>Nach Labels filtern</legend>
         <p id="filter-hint" class="storage-note">Es müssen alle ausgewählten Labels passen. Die Namenssuche gilt zusätzlich.</p>
         <div id="label-filters"></div>
         <button id="reset-filters" class="secondary" type="button" hidden>Suche und Filter zurücksetzen</button>
       </fieldset>
+      </details>
+      <button id="clear-active-filters" class="secondary" type="button" hidden>Suche und Filter zurücksetzen</button>
       <p id="filter-results" class="storage-note" role="status" aria-live="polite"></p>
       <p id="status" role="status" aria-live="polite"></p>
       <div id="recipes"></div>
     </section>
   </main>
+  <dialog id="hungry-hamster-dialog" class="sheet hunger-sheet" aria-labelledby="hunger-title">
+    <div class="sheet-heading">
+      <h2 id="hunger-title">Hamster hat Hunger</h2>
+      <button type="button" class="secondary" data-close-dialog>Schließen</button>
+    </div>
+    <p id="hunger-empty" role="status" hidden></p>
+    <article class="hunger-card" id="hunger-card" aria-live="polite" aria-atomic="true" hidden>
+      <div class="hunger-picture">
+        <img id="hunger-photo" alt="" draggable="false" hidden>
+        <img id="hunger-placeholder" src="hamster-icon-180.png" alt="Kein Rezeptfoto vorhanden" width="96" height="96" draggable="false">
+      </div>
+      <h3 id="hunger-recipe-title"></h3>
+      <p id="hunger-position"></p>
+    </article>
+    <div class="hunger-controls" id="hunger-controls" hidden>
+      <button class="secondary" type="button" id="hunger-previous">← Gefällt mir nicht</button>
+      <button type="button" id="hunger-next">Gefällt mir →</button>
+    </div>
+    <p id="hunger-feedback" class="storage-note" role="status"></p>
+    <section class="hunger-week" aria-labelledby="hunger-week-title">
+      <h3 id="hunger-week-title">Meine Wochenliste</h3>
+      <p id="hunger-limit-status" class="storage-note"></p>
+      <form id="hunger-limit-form" hidden>
+        <label for="hunger-limit">Maximal Gerichte pro Woche</label>
+        <div class="hunger-limit-row">
+          <input id="hunger-limit" type="number" min="1" max="2147483647" step="1" value="7" required>
+          <button class="secondary" type="submit">Limit speichern</button>
+        </div>
+      </form>
+      <p id="hunger-week-empty" class="storage-note">Rezepte, die dir gefallen, erscheinen hier.</p>
+      <ul id="hunger-week-list"></ul>
+    </section>
+  </dialog>
+  <dialog id="shopping-dialog" class="sheet hunger-sheet" aria-labelledby="shopping-title">
+    <div class="sheet-heading">
+      <h2 id="shopping-title">Einkaufsliste</h2>
+      <button type="button" class="secondary" data-close-dialog>Schließen</button>
+    </div>
+    <div class="shopping-tools">
+      <label for="shopping-grouping">Gruppierung</label>
+      <select id="shopping-grouping">
+        <option value="ingredient">Nach Zutat</option>
+        <option value="recipe">Nach Gericht</option>
+      </select>
+      <form id="shopping-add">
+        <label for="shopping-item">Eigener Artikel</label>
+        <div class="shopping-add-row">
+          <input id="shopping-item" maxlength="150" required placeholder="z. B. Hafermilch">
+          <button type="submit">Hinzufügen</button>
+        </div>
+      </form>
+    </div>
+    <p id="shopping-status" class="storage-note" role="status"></p>
+    <p id="shopping-empty" class="storage-note" hidden>Füge einen Artikel hinzu oder wähle Rezepte für deine Wochenliste aus.</p>
+    <div id="shopping-list" class="hunger-week"></div>
+  </dialog>
+  <dialog id="cooking-dialog" class="sheet cooking-sheet" aria-labelledby="cooking-title">
+    <div class="sheet-heading"><div><p class="eyebrow">ZEIT ZUM KOCHEN</p><h2 id="cooking-title"></h2></div><button type="button" class="secondary" data-close-dialog>Kochansicht schließen</button></div>
+    <p class="storage-note">Zutaten kannst du für diese Kochrunde abhaken. Deine gespeicherten Rezepte werden dadurch nicht verändert.</p>
+    <div id="cooking-content"></div>
+  </dialog>
   <footer>Dein persönliches Rezeptbuch · Platz für alles, was dir schmeckt.</footer>
 </body>
 </html>

@@ -1,11 +1,46 @@
 // Der Publishable Key ist für Browser vorgesehen. Zugriffsrechte erzwingt Postgres.
+const cloudUrl = 'https://toqdzgxitihqxywwyoqd.supabase.co';
+const cloudKey = 'sb_publishable_W681rZjSREDHEFZUm6ieRg_RuKV2EJy';
 const cloud = window.supabase && location.protocol === 'https:'
-  ? window.supabase.createClient('https://toqdzgxitihqxywwyoqd.supabase.co', 'sb_publishable_W681rZjSREDHEFZUm6ieRg_RuKV2EJy', {
+  ? window.supabase.createClient(cloudUrl, cloudKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   })
   : null;
 
 const cloudFields = 'id,title,ingredients,instructions,servings,labels,photo';
+
+const cloudPlanEnabled = location.protocol === 'https:' || typeof previewRecipes !== 'undefined';
+
+async function planRequest(path, options = {}) {
+  const storageKey = 'rezeptbuch-plan-browser-key';
+  let browserKey = localStorage.getItem(storageKey);
+  if (!browserKey) {
+    browserKey = crypto.randomUUID();
+    localStorage.setItem(storageKey, browserKey);
+  }
+  const headers = { apikey: cloudKey, 'x-client-info': 'rezepte-plan:' + browserKey };
+  let body;
+  if (options.rows) {
+    headers['Content-Type'] = 'application/json';
+    headers.Prefer = 'resolution=' + (options.merge ? 'merge-duplicates' : 'ignore-duplicates');
+    body = JSON.stringify(options.rows.map(row => ({ ...row, browser_key: browserKey })));
+  } else if (options.values) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.values);
+  }
+  const response = await fetch(cloudUrl + '/rest/v1/' + path, { method: options.method, headers, body, cache: 'no-store' });
+  if (!response.ok) throw new Error('Einkaufsplan konnte nicht synchronisiert werden.');
+  return options.method ? undefined : response.json();
+}
+
+async function loadPlanRows(path) {
+  const rows = [];
+  for (let offset = 0; ; offset += 250) {
+    const page = await planRequest(path + '&limit=250&offset=' + offset);
+    rows.push(...page);
+    if (page.length < 250) return rows;
+  }
+}
 
 async function loadCloudRecipes() {
   const pageSize = 25;
