@@ -51,10 +51,6 @@ Deine bisherigen Rezepte bleiben erhalten und haben zunächst keine Labels. Übe
 - Die Einkaufsliste fasst gleiche Zutaten zusammen, zum Beispiel 200 g und 500 g Mehl zu 700 g. Stückzahlen werden aufgerundet. Abgehaktes rutscht nach unten.
 - Mit „Immer da“ merkst du dir Vorräte wie Salz oder Öl. Sie stehen dann eingeklappt unter „Hast du meistens da“. Salz, Pfeffer und Wasser sind von Anfang an dort.
 
-### Gemeinsam planen
-
-Wochenliste und Einkaufsliste gehören zu einem Haushalt. Öffne im Menü „Gemeinsam planen“, tippe auf „Link teilen“ und öffne den Link auf dem zweiten Handy. Ab dann sehen beide Geräte dieselbe Auswahl und dieselben Häkchen. Änderungen vom anderen Handy erscheinen nach wenigen Sekunden, solange die Ansicht offen ist. Nutzt du die App vom Home-Bildschirm, füge den Link dort unter „Link oder Code vom anderen Gerät“ ein, weil Safari und die Home-Bildschirm-App getrennt speichern. Hebe den Link auf: Damit verbindest du ein Gerät wieder, falls es seine Daten verliert.
-
 ## Portionen umrechnen
 
 Gib im Formular unter „Ursprüngliche Portionen“ an, für wie viele Portionen deine Zutaten gelten. Beim aufgeklappten Rezept kannst du unter „Kochen für … Portionen“ eine andere Zahl eingeben. Die Zutaten passen sich sofort an: 200 g für 2 Portionen werden für 3 Portionen zu 300 g; 200 g für 4 Portionen werden zu 150 g.

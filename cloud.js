@@ -30,7 +30,7 @@ async function restRequest(path, options = {}) {
   return options.method && options.method !== 'GET' ? undefined : response.json();
 }
 
-// Ein Haushalt teilt Wochenliste und Einkaufszettel. Der Schlüssel steckt im geteilten Link.
+// Wochenliste und Einkaufszettel gehören zu einem zufälligen Schlüssel dieses Browsers.
 function householdKey() {
   let key = localStorage.getItem(householdStorageKey);
   if (!uuidPattern.test(key ?? '')) {
@@ -38,14 +38,6 @@ function householdKey() {
     localStorage.setItem(householdStorageKey, key);
   }
   return key.toLowerCase();
-}
-
-function setHouseholdKey(key) {
-  localStorage.setItem(householdStorageKey, key.toLowerCase());
-}
-
-function householdLink(key = householdKey()) {
-  return location.origin + location.pathname + '?haushalt=' + key;
 }
 
 async function planRequest(path, options = {}) {

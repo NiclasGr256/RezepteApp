@@ -4,11 +4,6 @@ const editorDialog = document.querySelector('#editor-dialog');
 const cookingDialog = document.querySelector('#cooking-dialog');
 const menuToggle = document.querySelector('#menu-toggle');
 const accountDialog = document.querySelector('#account-dialog');
-const householdDialog = document.querySelector('#household-dialog');
-const householdStatus = document.querySelector('#household-status');
-const householdLinkField = document.querySelector('#household-link');
-const householdJoin = document.querySelector('#household-join');
-const householdCode = document.querySelector('#household-code');
 const hungerDialog = document.querySelector('#hungry-hamster-dialog');
 const hungerCard = document.querySelector('#hunger-card');
 const hungerPhoto = document.querySelector('#hunger-photo');
@@ -47,7 +42,6 @@ let hungerBusy = false;
 let hungerPlanReady = false;
 let hungerRecipe = null;
 let hungerSwipe = null;
-let planRevision = 0;
 let restoreCookingContent = null;
 
 function hungerRecipeKey(recipe) {
@@ -74,7 +68,6 @@ function readLocalJson(key, fallback) {
 async function changeHungerPlan(action, feedback = hungerFeedback) {
   if (hungerBusy || !hungerPlanReady) return false;
   hungerBusy = true;
-  planRevision++;
   try {
     await action();
     return true;
@@ -195,35 +188,6 @@ async function loadHungerPlan() {
   applyHungerPlan(await fetchHungerPlan());
 }
 
-function planSignature() {
-  return JSON.stringify([hungerLimit, [...hungerLikes], [...hungerServings], [...pantry],
-    [...shoppingChecks].map(([key, lines]) => [key, [...lines]]), customShoppingItems]);
-}
-
-// Während Wochenliste oder Einkaufszettel offen sind, kommen Änderungen vom anderen Handy dazu.
-async function refreshPlanFromCloud() {
-  if (!cloudPlanEnabled || document.hidden || hungerBusy || !hungerPlanReady) return;
-  if (!hungerDialog.open && !shoppingDialog.open) return;
-  const revision = planRevision;
-  try {
-    const [plan, items] = await Promise.all([fetchHungerPlan(), fetchCustomShoppingItems()]);
-    if (revision !== planRevision || hungerBusy) return;
-    const before = planSignature();
-    applyHungerPlan(plan);
-    customShoppingItems = items;
-    if (before === planSignature()) return;
-    if (hungerDialog.open) {
-      renderHungerCard();
-      renderHungerWeek();
-    }
-    if (shoppingDialog.open) renderShoppingList();
-  } catch {
-    // Beim nächsten Durchlauf erneut versuchen.
-  }
-}
-setInterval(refreshPlanFromCloud, 8000);
-document.addEventListener('visibilitychange', refreshPlanFromCloud);
-
 function renderHungerWeek() {
   hungerWeekList.replaceChildren();
   hungerLimitForm.hidden = !hungerPlanReady;
@@ -319,7 +283,7 @@ async function decideHungerCard(liked) {
   if (liked) {
     if (hungerLikes.size >= hungerLimit) return false;
     if (!await saveHungerLike(recipe, true)) return false;
-    hungerFeedback.textContent = `„${recipe.title}“ ist auf eurer Wochenliste.`;
+    hungerFeedback.textContent = `„${recipe.title}“ ist auf deiner Wochenliste.`;
     renderHungerWeek();
   } else {
     hungerSkipped.add(key);
@@ -398,7 +362,7 @@ async function startNewWeek() {
   hungerSkipped.clear();
   hungerHistory = [];
   hungerOrder = [];
-  hungerFeedback.textContent = 'Neue Woche! Wisch los und such euch Gerichte aus.';
+  hungerFeedback.textContent = 'Neue Woche! Wisch los und such dir Gerichte aus.';
   renderHungerCard();
   renderHungerWeek();
 }
@@ -498,67 +462,6 @@ hungerCard.addEventListener('lostpointercapture', event => {
   hungerSwipe = null;
   setCardOffset(0, true);
 });
-
-// Gemeinsamer Haushalt: Beide Handys nutzen denselben Schlüssel für Wochenliste und Einkauf.
-function showHousehold(message = '') {
-  householdLinkField.value = householdLink();
-  householdStatus.textContent = message;
-  if (menuDialog.open) menuDialog.close();
-  if (!householdDialog.open) householdDialog.showModal();
-}
-
-function joinHousehold(value) {
-  const key = value.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0]?.toLowerCase();
-  if (!key) return 'Das ist kein gültiger Code. Kopiere den ganzen Link vom anderen Gerät.';
-  if (key === householdKey()) return 'Dieses Gerät ist schon mit diesem Haushalt verbunden.';
-  if (!window.confirm('Mit diesem Haushalt verbinden? Dieses Gerät zeigt danach die gemeinsame Wochenliste und Einkaufsliste.')) return '';
-  setHouseholdKey(key);
-  // Lokale Reste des alten Haushalts nicht in den neuen übernehmen.
-  localStorage.removeItem(hungerStorageKey);
-  planRevision++;
-  hungerPlanReady = false;
-  householdLinkField.value = householdLink();
-  return 'Verbunden! Wochenliste und Einkaufsliste sind jetzt auf beiden Geräten gleich.';
-}
-
-document.querySelectorAll('[data-show-household]').forEach(button => {
-  button.addEventListener('click', () => {
-    button.closest('dialog')?.close();
-    showHousehold();
-  });
-});
-document.querySelector('#household-share').addEventListener('click', async () => {
-  const url = householdLink();
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: 'Unser Wochenplan', text: 'Öffne den Link, dann planen wir zusammen.', url });
-      return;
-    }
-    await navigator.clipboard.writeText(url);
-    householdStatus.textContent = 'Link kopiert. Schick ihn an dein zweites Gerät.';
-  } catch (error) {
-    if (error?.name === 'AbortError') return;
-    householdLinkField.select();
-    householdStatus.textContent = 'Kopiere den Link aus dem Feld und schick ihn an dein zweites Gerät.';
-  }
-});
-householdJoin.addEventListener('submit', event => {
-  event.preventDefault();
-  const message = joinHousehold(householdCode.value);
-  if (message) householdStatus.textContent = message;
-  if (message.startsWith('Verbunden')) householdCode.value = '';
-});
-
-if (cloudPlanEnabled) {
-  const invite = new URLSearchParams(location.search).get('haushalt');
-  if (invite) {
-    const url = new URL(location.href);
-    url.searchParams.delete('haushalt');
-    history.replaceState(null, '', url);
-    const message = joinHousehold(invite);
-    if (message) showHousehold(message);
-  }
-}
 
 function openRecipeEditor() {
   if (menuDialog.open) menuDialog.close();
