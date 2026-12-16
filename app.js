@@ -46,7 +46,7 @@ function getLabels(recipe) {
     ? [...new Set(recipe.labels.filter(label => allowedLabels.has(label)))] : [];
 }
 
-function buildLabelChoices(container, prefix, inputs, isFilter) {
+function buildLabelChoices(container, prefix, inputs) {
   labelGroups.forEach(([groupName, labels], groupIndex) => {
     const group = element('fieldset', undefined, 'label-group');
     group.append(element('legend', groupName));
@@ -60,11 +60,6 @@ function buildLabelChoices(container, prefix, inputs, isFilter) {
       inputs.set(label, checkbox);
       wrapper.append(checkbox, element('span', label));
       choices.append(wrapper);
-      if (isFilter) checkbox.addEventListener('change', () => {
-        if (checkbox.checked) selectedFilters.add(label);
-        else selectedFilters.delete(label);
-        renderRecipes();
-      });
     });
     group.append(choices);
     container.append(group);
@@ -77,8 +72,23 @@ function clearFilters() {
   filterInputs.forEach(input => { input.checked = false; });
 }
 
-buildLabelChoices(document.querySelector('#recipe-labels'), 'recipe-label', labelInputs, false);
-buildLabelChoices(document.querySelector('#label-filters'), 'filter-label', filterInputs, true);
+buildLabelChoices(document.querySelector('#recipe-labels'), 'recipe-label', labelInputs);
+// Filter als antippbare Chips in einer Zeile.
+for (const [index, label] of [...allowedLabels].entries()) {
+  const chip = element('label', undefined, 'chip');
+  const checkbox = element('input');
+  checkbox.type = 'checkbox';
+  checkbox.id = `filter-label-${index}`;
+  checkbox.value = label;
+  filterInputs.set(label, checkbox);
+  checkbox.addEventListener('change', () => {
+    if (checkbox.checked) selectedFilters.add(label);
+    else selectedFilters.delete(label);
+    renderRecipes();
+  });
+  chip.append(checkbox, element('span', label));
+  document.querySelector('#label-filters').append(chip);
+}
 resetFilters.addEventListener('click', () => {
   clearFilters();
   renderRecipes();
@@ -214,10 +224,7 @@ function renderRecipes() {
   const filtered = recipes.filter(recipe => recipe.title.toLocaleLowerCase('de').includes(query) &&
     [...selectedFilters].every(label => getLabels(recipe).includes(label)));
   resetFilters.hidden = !hasFilters;
-  document.querySelector('#clear-active-filters').hidden = !hasFilters;
-  document.querySelector('#filter-summary').textContent = selectedFilters.size
-    ? `Filter (${selectedFilters.size} aktiv)` : 'Filter auswählen';
-  document.querySelector('#filter-results').textContent = `${filtered.length} von ${recipes.length} Rezepten angezeigt`;
+  document.querySelector('#filter-results').textContent = hasFilters ? `${filtered.length} von ${recipes.length} Rezepten` : '';
   document.querySelector('#count').textContent = `${recipes.length} ${recipes.length === 1 ? 'Rezept' : 'Rezepte'}`;
   const openCards = new Set(Array.from(recipeList.querySelectorAll('details[open]'), card => card.dataset.recipeId));
   recipeList.replaceChildren();
@@ -226,7 +233,7 @@ function renderRecipes() {
     const icon = element('div', '♧', 'empty-icon');
     icon.setAttribute('aria-hidden', 'true');
     empty.append(icon, element('h3', hasFilters ? 'Kein Rezept gefunden' : 'Hier beginnt deine Sammlung'),
-      element('p', hasFilters ? 'Versuche einen anderen Namen oder setze die Filter zurück. Ältere Rezepte kannst du über „Bearbeiten“ mit Labels versehen.' : 'Trage dein erstes Lieblingsrezept ins Formular ein. Danach findest du es genau hier.'));
+      element('p', hasFilters ? 'Versuche einen anderen Namen oder setze die Filter zurück. Ältere Rezepte kannst du über „Bearbeiten“ mit Labels versehen.' : 'Tippe unten rechts auf +, um dein erstes Lieblingsrezept einzutragen.'));
     recipeList.append(empty);
     return;
   }
@@ -350,13 +357,26 @@ function renderRecipes() {
     actions.append(cook, edit, remove);
     content.append(actions);
     const summary = element('summary');
-    summary.append(element('span', recipe.title));
+    const thumb = element('span', undefined, 'recipe-thumb');
+    thumb.setAttribute('aria-hidden', 'true');
+    if (isRecipePhoto(recipe.photo)) {
+      const image = element('img');
+      image.src = recipe.photo;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.addEventListener('error', () => image.remove());
+      thumb.append(image);
+    }
+    const heading = element('span', undefined, 'recipe-summary-text');
+    heading.append(element('span', recipe.title, 'recipe-title'));
     const labels = getLabels(recipe);
     if (labels.length) {
       const badges = element('span', undefined, 'recipe-label-badges');
       labels.forEach(label => badges.append(element('span', label, 'recipe-label-badge')));
-      summary.append(badges);
+      heading.append(badges);
     }
+    summary.append(thumb, heading);
     card.append(summary, content);
     recipeList.append(card);
   }
@@ -400,7 +420,7 @@ form.addEventListener('submit', async event => {
   resetEditor();
   clearFilters();
   renderRecipes();
-  status.textContent = `„${recipe.title}“ wurde gespeichert. Klicke auf den Rezeptnamen, um es zu öffnen.`;
+  status.textContent = `„${recipe.title}“ wurde gespeichert. Tippe auf den Rezeptnamen, um es zu öffnen.`;
   closeRecipeEditor();
 });
 

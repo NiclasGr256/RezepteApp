@@ -4,7 +4,8 @@ const editorDialog = document.querySelector('#editor-dialog');
 const cookingDialog = document.querySelector('#cooking-dialog');
 const menuToggle = document.querySelector('#menu-toggle');
 const accountDialog = document.querySelector('#account-dialog');
-const hungerDialog = document.querySelector('#hungry-hamster-dialog');
+const weekSettingsDialog = document.querySelector('#week-settings-dialog');
+const weekSettingsStatus = document.querySelector('#week-settings-status');
 const hungerCard = document.querySelector('#hunger-card');
 const hungerPhoto = document.querySelector('#hunger-photo');
 const hungerPlaceholder = document.querySelector('#hunger-placeholder');
@@ -12,6 +13,8 @@ const hungerEmpty = document.querySelector('#hunger-empty');
 const hungerTitle = document.querySelector('#hunger-recipe-title');
 const hungerLabels = document.querySelector('#hunger-labels');
 const hungerPosition = document.querySelector('#hunger-position');
+const hungerDetails = document.querySelector('#hunger-details');
+const hungerIngredients = document.querySelector('#hunger-ingredients');
 const hungerControls = document.querySelector('#hunger-controls');
 const hungerUndo = document.querySelector('#hunger-undo');
 const hungerFilter = document.querySelector('#hunger-filter');
@@ -21,6 +24,7 @@ const hungerWeekEmpty = document.querySelector('#hunger-week-empty');
 const hungerLimitForm = document.querySelector('#hunger-limit-form');
 const hungerLimitInput = document.querySelector('#hunger-limit');
 const hungerLimitStatus = document.querySelector('#hunger-limit-status');
+const hungerProgressBar = document.querySelector('#hunger-progress-bar');
 const hungerNewWeek = document.querySelector('#hunger-new-week');
 const hungerStorageKey = 'rezeptbuch-hamster-wochenliste-v1';
 const shoppingStorageKey = 'rezeptbuch-einkaufsstatus-v1';
@@ -42,7 +46,11 @@ let hungerBusy = false;
 let hungerPlanReady = false;
 let hungerRecipe = null;
 let hungerSwipe = null;
+let hungerFilterValue = '';
+let hungerFilterSignature = null;
 let restoreCookingContent = null;
+let activeView = null;
+let planLoading = null;
 
 function hungerRecipeKey(recipe) {
   return recipe.id ? 'id:' + recipe.id : 'local:' + JSON.stringify([recipe.title, recipe.ingredients, recipe.instructions]);
@@ -183,27 +191,49 @@ function applyHungerPlan(plan) {
   shoppingChecks = plan.checks;
   pantry = plan.pantry;
 }
+function thumbnail(recipe) {
+  const thumb = element('span', undefined, 'recipe-thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  if (isRecipePhoto(recipe.photo)) {
+    const image = element('img');
+    image.src = recipe.photo;
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.addEventListener('error', () => image.remove());
+    thumb.append(image);
+  }
+  return thumb;
+}
 
-async function loadHungerPlan() {
-  applyHungerPlan(await fetchHungerPlan());
+function updateTabCounts() {
+  const weekCount = document.querySelector('#tab-week-count');
+  weekCount.hidden = !hungerPlanReady || !hungerLikes.size;
+  weekCount.textContent = hungerLikes.size;
+  // Hält auch die Zahl offener Einkaufsartikel im Tab aktuell.
+  if (hungerPlanReady && typeof renderShoppingList === 'function') renderShoppingList();
 }
 
 function renderHungerWeek() {
   hungerWeekList.replaceChildren();
-  hungerLimitForm.hidden = !hungerPlanReady;
-  hungerLimitStatus.textContent = hungerPlanReady ? `${hungerLikes.size} von ${hungerLimit} Gerichten ausgewählt` : '';
+  const count = hungerLikes.size;
+  hungerLimitStatus.textContent = hungerPlanReady
+    ? (count >= hungerLimit ? `Woche komplett: ${count} von ${hungerLimit} Gerichten` : `${count} von ${hungerLimit} Gerichten ausgewählt`)
+    : 'Was kommt diese Woche auf den Tisch?';
+  hungerProgressBar.style.width = hungerPlanReady ? `${Math.min(100, count / hungerLimit * 100)}%` : '0';
   const savedRecipes = new Map(recipes.map(recipe => [hungerRecipeKey(recipe), recipe]));
 
   for (const key of hungerLikes) {
     const recipe = savedRecipes.get(key);
     if (!recipe) continue;
 
-    const item = element('li');
+    const item = element('li', undefined, 'week-item');
     const servings = plannedServings(recipe);
+    const text = element('div', undefined, 'week-item-text');
     const portions = element('div', undefined, 'week-portions');
     const fewer = element('button', '−', 'secondary');
     const more = element('button', '+', 'secondary');
-    const count = element('span', servings ? `${servings} Port.` : 'Portionen fehlen');
+    const countLabel = element('span', servings ? `${servings} ${servings === 1 ? 'Portion' : 'Portionen'}` : 'Portionen fehlen');
     fewer.type = more.type = 'button';
     fewer.setAttribute('aria-label', `Weniger Portionen für ${recipe.title}`);
     more.setAttribute('aria-label', `Mehr Portionen für ${recipe.title}`);
@@ -217,47 +247,96 @@ function renderHungerWeek() {
         hungerWeekList.querySelector(`[aria-label="${button.getAttribute('aria-label')}"]`)?.focus();
       });
     }
-    portions.append(fewer, count, more);
+    portions.append(fewer, countLabel, more);
+    text.append(element('span', recipe.title, 'week-item-title'), portions);
 
-    const remove = element('button', 'Entfernen', 'secondary');
+    const remove = element('button', '×', 'icon-button secondary week-remove');
     remove.type = 'button';
     remove.setAttribute('aria-label', `${recipe.title} aus der Wochenliste entfernen`);
     remove.addEventListener('click', async () => {
       if (!await saveHungerLike(recipe, false)) return;
-      hungerFeedback.textContent = `„${recipe.title}“ wurde aus der Wochenliste entfernt.`;
+      hungerFeedback.textContent = `„${recipe.title}“ wurde aus der Woche entfernt.`;
       renderHungerCard();
       renderHungerWeek();
-      (hungerWeekList.querySelector('button') ?? hungerDialog.querySelector('[data-close-dialog]')).focus();
+      (hungerWeekList.querySelector('button') ?? document.querySelector('#hunger-title')).focus?.();
     });
-    item.append(element('span', recipe.title), portions, remove);
+    item.append(thumbnail(recipe), text, remove);
     hungerWeekList.append(item);
   }
   hungerWeekEmpty.hidden = hungerWeekList.childElementCount > 0;
-  hungerNewWeek.hidden = !hungerPlanReady || hungerLikes.size === 0;
+  document.querySelector('#week-shopping-link').hidden = hungerWeekList.childElementCount === 0;
+  updateTabCounts();
+}
+
+// Nur Labels anbieten, die auch bei mindestens einem Rezept vorkommen.
+function renderHungerFilters() {
+  const used = [...allowedLabels].filter(label => recipes.some(recipe => getLabels(recipe).includes(label)));
+  if (hungerFilterValue && !used.includes(hungerFilterValue)) hungerFilterValue = '';
+  const full = hungerPlanReady && hungerLikes.size >= hungerLimit;
+  const signature = used.join('|') + '#' + hungerFilterValue + '#' + full;
+  if (signature === hungerFilterSignature) return;
+  hungerFilterSignature = signature;
+  hungerFilter.hidden = used.length === 0 || full;
+  hungerFilter.replaceChildren(...['', ...used].map(label => {
+    const chip = element('button', label || 'Alle', 'chip');
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(label === hungerFilterValue));
+    chip.addEventListener('click', () => {
+      hungerFilterValue = label;
+      hungerFeedback.textContent = '';
+      renderHungerCard();
+      hungerFilter.querySelector('[aria-pressed="true"]')?.focus();
+    });
+    return chip;
+  }));
+}
+
+function showHungerDetails(show) {
+  hungerDetails.hidden = !show;
+  hungerCard.classList.toggle('flipped', show);
 }
 
 function renderHungerCard() {
+  renderHungerFilters();
   const available = new Map(recipes.map(recipe => [hungerRecipeKey(recipe), recipe]));
   hungerOrder = hungerOrder.filter(key => available.has(key));
   const known = new Set(hungerOrder);
   hungerOrder.push(...shuffledRecipes([...available.keys()].filter(key => !known.has(key))));
-  const label = hungerFilter.value;
+  const label = hungerFilterValue;
   const matching = hungerOrder.filter(key => !label || getLabels(available.get(key)).includes(label));
   const remaining = matching.filter(key => !hungerLikes.has(key) && !hungerSkipped.has(key));
   const limitReached = hungerLikes.size >= hungerLimit;
   const recipe = hungerPlanReady && !limitReached ? available.get(remaining[0]) : undefined;
+  const changed = recipe !== hungerRecipe;
   hungerRecipe = recipe;
   hungerEmpty.hidden = Boolean(recipe) || !hungerPlanReady;
-  if (limitReached) hungerEmpty.textContent = 'Deine Wochenliste ist voll. Entferne ein Gericht oder passe das Limit an.';
-  else if (!recipes.length) hungerEmpty.textContent = 'Hier erscheinen deine gespeicherten Rezepte.';
-  else if (label && !matching.length) hungerEmpty.textContent = `Es gibt noch kein Rezept mit dem Label „${label}“.`;
-  else hungerEmpty.textContent = label ? `Du bist mit allen Rezepten mit „${label}“ durch.` : 'Du bist mit allen Rezepten durch.';
+  const skippedLeft = matching.some(key => hungerSkipped.has(key) && !hungerLikes.has(key));
+  let title, text;
+  if (limitReached) {
+    title = 'Woche komplett!';
+    text = `Der Hamster ist satt: ${hungerLikes.size} Gerichte sind ausgewählt. Die Zutaten stehen schon auf der Einkaufsliste.`;
+  } else if (!recipes.length) {
+    title = 'Noch keine Rezepte';
+    text = 'Lege unter „Rezepte“ dein erstes Rezept an. Danach kannst du hier wischen.';
+  } else if (label && !matching.length) {
+    title = 'Nichts gefunden';
+    text = `Es gibt noch kein Rezept mit dem Label „${label}“.`;
+  } else {
+    title = 'Alle Rezepte angeschaut';
+    text = label ? `Du bist mit allen Rezepten mit „${label}“ durch.` : 'Du bist mit allen Rezepten durch.';
+  }
+  document.querySelector('#hunger-empty-title').textContent = title;
+  document.querySelector('#hunger-empty-text').textContent = text;
+  document.querySelector('#hunger-to-shopping').hidden = hungerLikes.size === 0;
+  document.querySelector('#hunger-restart').hidden = limitReached || !skippedLeft;
+  document.querySelector('#hunger-filter-reset').hidden = limitReached || !label;
   hungerCard.hidden = !recipe;
   if (!recipe && hungerControls.contains(document.activeElement)) {
-    hungerDialog.querySelector('[data-close-dialog]').focus();
+    document.querySelector('#hunger-empty-title').focus?.();
   }
   hungerControls.hidden = !recipe;
-  hungerUndo.hidden = !hungerHistory.length || !hungerPlanReady;
+  hungerUndo.disabled = !hungerHistory.length || !hungerPlanReady;
+  if (changed) showHungerDetails(false);
 
   const photo = recipe?.photo;
   const hasPhoto = isRecipePhoto(photo);
@@ -268,9 +347,12 @@ function renderHungerCard() {
   }
   hungerPhoto.hidden = !hasPhoto || (hungerPhoto.complete && hungerPhoto.naturalWidth === 0);
   hungerPlaceholder.hidden = !hungerPhoto.hidden;
+  hungerCard.classList.toggle('no-photo', hungerPhoto.hidden);
   hungerTitle.textContent = recipe?.title ?? '';
   hungerLabels.replaceChildren(...(recipe ? getLabels(recipe) : []).map(name => element('span', name, 'recipe-label-badge')));
-  hungerPosition.textContent = recipe ? `Noch ${remaining.length} von ${matching.length} Rezepten` : '';
+  hungerIngredients.replaceChildren(...(recipe?.ingredients ?? '').split(/\r?\n/)
+    .map(line => line.trim()).filter(Boolean).map(line => element('li', line)));
+  hungerPosition.textContent = recipe ? `Noch ${remaining.length} von ${matching.length}` : '';
   // Nächstes Foto schon vorladen, damit die nächste Karte sofort ein Bild hat.
   const next = available.get(remaining[1])?.photo;
   if (isRecipePhoto(next) && !next.startsWith('data:')) new Image().src = next;
@@ -357,52 +439,90 @@ async function startNewWeek() {
     hungerServings = new Map();
     shoppingChecks = new Map();
     customShoppingItems = customShoppingItems.filter(item => !item.checked);
-  });
+  }, weekSettingsStatus);
   if (!saved) return;
   hungerSkipped.clear();
   hungerHistory = [];
   hungerOrder = [];
   hungerFeedback.textContent = 'Neue Woche! Wisch los und such dir Gerichte aus.';
+  weekSettingsStatus.textContent = '';
   renderHungerCard();
   renderHungerWeek();
 }
 
-for (const label of allowedLabels) hungerFilter.append(new Option(label, label));
-hungerFilter.addEventListener('change', () => {
+// Plan und eigene Artikel gemeinsam laden. Mehrfaches Antippen der Tabs lädt nur einmal.
+function refreshPlan() {
+  planLoading ??= (async () => {
+    const firstLoad = !hungerPlanReady;
+    while (hungerBusy) await new Promise(resolve => setTimeout(resolve, 50));
+    hungerBusy = true;
+    try {
+      const [plan, items] = await Promise.all([fetchHungerPlan(), fetchCustomShoppingItems()]);
+      applyHungerPlan(plan);
+      customShoppingItems = items;
+      hungerPlanReady = true;
+      hungerLimitInput.value = hungerLimit;
+      return true;
+    } catch {
+      if (firstLoad) hungerPlanReady = false;
+      return false;
+    } finally {
+      hungerBusy = false;
+      planLoading = null;
+    }
+  })();
+  return planLoading;
+}
+
+async function enterWeekView() {
+  if (!hungerPlanReady) hungerFeedback.textContent = 'Wochenliste wird geladen …';
+  renderHungerCard();
+  renderHungerWeek();
+  const loaded = await refreshPlan();
+  if (activeView !== 'week') return;
+  if (!loaded) hungerFeedback.textContent = 'Wochenliste konnte nicht geladen werden. Tippe nochmal auf „Woche“, um es erneut zu versuchen.';
+  else if (hungerFeedback.textContent === 'Wochenliste wird geladen …') hungerFeedback.textContent = '';
+  renderHungerCard();
+  renderHungerWeek();
+}
+
+document.querySelector('#hunger-restart').addEventListener('click', () => {
+  hungerSkipped.clear();
+  hungerHistory = hungerHistory.filter(entry => entry.liked);
   hungerFeedback.textContent = '';
   renderHungerCard();
 });
+document.querySelector('#hunger-filter-reset').addEventListener('click', () => {
+  hungerFilterValue = '';
+  renderHungerCard();
+});
 
-document.querySelector('#show-hungry-hamster').addEventListener('click', async () => {
-  if (hungerBusy) return;
-  menuDialog.close();
-  hungerSkipped.clear();
-  hungerHistory = [];
-  hungerOrder = [];
-  hungerPlanReady = false;
-  hungerBusy = true;
-  hungerFeedback.textContent = 'Wochenliste wird geladen …';
-  hungerDialog.showModal();
-  renderHungerCard();
-  renderHungerWeek();
-  try {
-    await loadHungerPlan();
-    hungerPlanReady = true;
+function openWeekSettings() {
+  if (menuDialog.open) menuDialog.close();
+  hungerLimitInput.value = hungerLimit;
+  weekSettingsStatus.textContent = hungerPlanReady ? '' : 'Wochenplan wird geladen …';
+  weekSettingsDialog.showModal();
+  if (!hungerPlanReady) refreshPlan().then(loaded => {
+    weekSettingsStatus.textContent = loaded ? '' : 'Wochenplan konnte nicht geladen werden.';
     hungerLimitInput.value = hungerLimit;
-    hungerFeedback.textContent = '';
-  } catch {
-    hungerFeedback.textContent = 'Wochenliste konnte nicht geladen werden. Schließe die Ansicht und öffne sie erneut.';
-  } finally {
-    hungerBusy = false;
-  }
-  renderHungerCard();
-  renderHungerWeek();
+  });
+}
+document.querySelector('#week-settings').addEventListener('click', openWeekSettings);
+document.querySelector('#show-week-settings').addEventListener('click', openWeekSettings);
+hungerLimitForm.querySelectorAll('[data-step]').forEach(button => {
+  button.addEventListener('click', () => {
+    const value = (hungerLimitInput.valueAsNumber || hungerLimit) + Number(button.dataset.step);
+    hungerLimitInput.value = Math.min(50, Math.max(1, value));
+  });
 });
 
 hungerLimitForm.addEventListener('submit', async event => {
   event.preventDefault();
   const limit = hungerLimitInput.valueAsNumber;
-  if (!hungerLimitInput.checkValidity() || !Number.isInteger(limit)) return;
+  if (!hungerLimitInput.checkValidity() || !Number.isInteger(limit)) {
+    weekSettingsStatus.textContent = 'Bitte eine ganze Zahl von 1 bis 50 eingeben.';
+    return;
+  }
   const saved = await changeHungerPlan(async () => {
     if (cloudPlanEnabled) {
       await planRequest('weekly_plan_settings', { method: 'POST', merge: true, rows: [{ recipe_limit: limit }] });
@@ -410,34 +530,47 @@ hungerLimitForm.addEventListener('submit', async event => {
       localStorage.setItem(hungerLimitKey, String(limit));
     }
     hungerLimit = limit;
-  });
+  }, weekSettingsStatus);
   if (!saved) return;
-  hungerFeedback.textContent = 'Wochenlimit gespeichert.';
+  weekSettingsStatus.textContent = `Gespeichert: ${limit} Gerichte pro Woche.`;
   renderHungerCard();
   renderHungerWeek();
 });
 document.addEventListener('recipes-rendered', () => {
-  if (!hungerDialog.open) return;
+  if (activeView !== 'week') return;
   renderHungerCard();
   renderHungerWeek();
 });
 hungerPhoto.addEventListener('error', () => {
   hungerPhoto.hidden = true;
   hungerPlaceholder.hidden = false;
+  hungerCard.classList.add('no-photo');
 });
 hungerPhoto.addEventListener('load', () => {
   hungerPhoto.hidden = false;
   hungerPlaceholder.hidden = true;
+  hungerCard.classList.remove('no-photo');
 });
-hungerNewWeek.addEventListener('click', startNewWeek);
+hungerNewWeek.addEventListener('click', async () => {
+  await startNewWeek();
+  if (!hungerLikes.size) weekSettingsDialog.close();
+});
 hungerUndo.addEventListener('click', undoHungerDecision);
 document.querySelector('#hunger-previous').addEventListener('click', () => swipeHungerCard(false));
 document.querySelector('#hunger-next').addEventListener('click', () => swipeHungerCard(true));
-hungerDialog.addEventListener('keydown', event => {
-  if (event.target.closest('input, select, textarea')) return;
+document.addEventListener('keydown', event => {
+  if (activeView !== 'week' || document.querySelector('dialog[open]')) return;
+  if (event.target.closest('input, select, textarea, [contenteditable]')) return;
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
   event.preventDefault();
   swipeHungerCard(event.key === 'ArrowRight');
+});
+hungerCard.tabIndex = 0;
+hungerCard.setAttribute('aria-describedby', 'hunger-position');
+hungerCard.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  showHungerDetails(hungerDetails.hidden);
 });
 hungerCard.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !hungerRecipe || hungerSwiping) return;
@@ -455,12 +588,57 @@ hungerCard.addEventListener('pointerup', event => {
   const y = event.clientY - hungerSwipe.y;
   hungerSwipe = null;
   if (Math.abs(x) >= 70 && Math.abs(x) > Math.abs(y) * 1.25) swipeHungerCard(x > 0);
-  else setCardOffset(0, true);
+  else {
+    setCardOffset(0, true);
+    // Kurzes Antippen dreht die Karte und zeigt die Zutaten.
+    if (Math.abs(x) < 8 && Math.abs(y) < 8) showHungerDetails(hungerDetails.hidden);
+  }
 });
 hungerCard.addEventListener('lostpointercapture', event => {
   if (hungerSwipe?.id !== event.pointerId) return;
   hungerSwipe = null;
   setCardOffset(0, true);
+});
+
+// Drei Hauptansichten über die Leiste unten. Der Hash hält die Ansicht beim Neuladen.
+const views = { week: '#view-week', shopping: '#view-shopping', recipes: '#view-recipes' };
+const viewHashes = { '#woche': 'week', '#einkauf': 'shopping', '#rezepte': 'recipes' };
+const lastViewKey = 'rezeptbuch-ansicht-v1';
+
+function showView(name) {
+  if (!views[name]) name = 'week';
+  const changed = name !== activeView;
+  activeView = name;
+  for (const [key, selector] of Object.entries(views)) document.querySelector(selector).hidden = key !== name;
+  document.querySelectorAll('.tab-bar .tab').forEach(tab => {
+    if (tab.dataset.view === name) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  });
+  document.querySelector('#new-recipe').hidden = name !== 'recipes';
+  try { localStorage.setItem(lastViewKey, name); } catch { /* privater Modus */ }
+  if (changed) window.scrollTo(0, 0);
+  if (name === 'week') enterWeekView();
+  document.dispatchEvent(new CustomEvent('view-shown', { detail: name }));
+}
+
+window.addEventListener('hashchange', () => showView(viewHashes[location.hash]));
+document.querySelectorAll('.tab-bar .tab').forEach(tab => {
+  // Erneutes Antippen des aktiven Tabs lädt neu und springt nach oben.
+  tab.addEventListener('click', event => {
+    if (location.hash !== tab.getAttribute('href')) return;
+    event.preventDefault();
+    window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    showView(tab.dataset.view);
+  });
+});
+window.addEventListener('DOMContentLoaded', () => {
+  let start = viewHashes[location.hash];
+  if (!start) {
+    try { start = localStorage.getItem(lastViewKey); } catch { start = null; }
+    if (!views[start]) start = 'week';
+    history.replaceState(null, '', Object.keys(viewHashes).find(hash => viewHashes[hash] === start));
+  }
+  showView(start);
 });
 
 function openRecipeEditor() {
@@ -470,8 +648,9 @@ function openRecipeEditor() {
 
 function closeRecipeEditor() {
   if (editorDialog.open) editorDialog.close();
-  document.querySelector('#new-recipe').focus();
+  document.querySelector(activeView === 'recipes' ? '#new-recipe' : '#menu-toggle').focus();
 }
+
 
 function startNewRecipe() {
   const hasDraft = editingRecipe || currentPhoto || saveButton.disabled ||
@@ -512,15 +691,6 @@ menuDialog.addEventListener('click', event => {
   const bounds = menuDialog.getBoundingClientRect();
   if (event.clientX < bounds.left || event.clientX > bounds.right ||
       event.clientY < bounds.top || event.clientY > bounds.bottom) menuDialog.close();
-});
-document.querySelector('#show-recipes').addEventListener('click', () => {
-  menuDialog.close();
-  search.focus();
-});
-document.querySelector('#clear-active-filters').addEventListener('click', () => {
-  clearFilters();
-  renderRecipes();
-  search.focus();
 });
 document.querySelectorAll('[data-close-dialog]').forEach(button => {
   button.addEventListener('click', () => button.closest('dialog').close());
