@@ -1,6 +1,11 @@
-const shoppingDialog = document.querySelector('#shopping-dialog');
 const shoppingList = document.querySelector('#shopping-list');
-const shoppingGrouping = document.querySelector('#shopping-grouping');
+const shoppingGroupingButtons = document.querySelectorAll('[data-grouping]');
+const shoppingProgressBar = document.querySelector('#shopping-progress-bar');
+const shoppingGroupingKey = 'rezeptbuch-einkauf-sortierung-v1';
+const wakeLockKey = 'rezeptbuch-bildschirm-an-v1';
+const wakeLockToggle = document.querySelector('#wake-lock');
+let shoppingGrouping = readLocalJson(shoppingGroupingKey, 'ingredient') === 'recipe' ? 'recipe' : 'ingredient';
+let wakeLock = null;
 const shoppingEmpty = document.querySelector('#shopping-empty');
 const shoppingStatus = document.querySelector('#shopping-status');
 const shoppingPantryList = document.querySelector('#shopping-pantry');
@@ -168,10 +173,6 @@ async function fetchCustomShoppingItems() {
     : readLocalJson(customShoppingKey, []);
 }
 
-async function loadCustomShoppingItems() {
-  customShoppingItems = await fetchCustomShoppingItems();
-}
-
 async function saveCustomShoppingItem(item, action) {
   return changeHungerPlan(async () => {
     const path = 'shopping_items?id=eq.' + encodeURIComponent(item.id);
@@ -242,7 +243,7 @@ function shoppingRow(entry, { inPantry = false } = {}) {
   label.append(checkbox, description);
   item.append(label);
   if (entry.custom) {
-    const remove = element('button', 'Entfernen', 'secondary');
+    const remove = element('button', '×', 'icon-button secondary');
     remove.type = 'button';
     remove.setAttribute('aria-label', entry.text + ' entfernen');
     remove.addEventListener('click', async () => {
@@ -252,7 +253,7 @@ function shoppingRow(entry, { inPantry = false } = {}) {
       shoppingStatus.textContent = 'Artikel entfernt.';
     });
     item.append(remove);
-  } else if (shoppingGrouping.value === 'ingredient') {
+  } else if (shoppingGrouping === 'ingredient') {
     const toggle = element('button', inPantry ? 'Auf die Liste' : 'Immer da', 'secondary pantry-toggle');
     toggle.type = 'button';
     toggle.setAttribute('aria-label', inPantry ? `${entry.name} wieder auf die Einkaufsliste setzen` : `${entry.name} als Vorrat merken`);
@@ -270,7 +271,7 @@ function shoppingRow(entry, { inPantry = false } = {}) {
 }
 
 function renderShoppingList() {
-  const mode = shoppingGrouping.value;
+  const mode = shoppingGrouping;
   const sources = weeklyShoppingSources();
   const recipeEntries = mode === 'recipe'
     ? sources.map(source => ({ key: shoppingKey(source.name), name: source.name, text: source.shown, sources: [source], checked: source.checked }))
@@ -284,7 +285,12 @@ function renderShoppingList() {
   shoppingList.replaceChildren();
   shoppingEmpty.hidden = entries.length + pantryEntries.length > 0 || !hungerPlanReady;
   const open = entries.filter(entry => !entry.checked).length;
-  shoppingProgress.textContent = !entries.length ? '' : open ? `Noch ${open} von ${entries.length} Artikeln offen` : 'Alles im Wagen!';
+  shoppingProgress.textContent = !hungerPlanReady ? '' : !entries.length ? 'Noch leer'
+    : open ? `Noch ${open} von ${entries.length} Artikeln offen` : 'Alles im Wagen!';
+  shoppingProgressBar.style.width = entries.length ? `${(entries.length - open) / entries.length * 100}%` : '0';
+  const tabCount = document.querySelector('#tab-shopping-count');
+  tabCount.hidden = !open;
+  tabCount.textContent = open;
   for (const { title, items } of groupShoppingEntries(entries, mode)) {
     const group = element('section');
     const list = element('ul');
@@ -303,37 +309,75 @@ function renderShoppingList() {
   }
 }
 
-document.querySelector('#show-shopping').addEventListener('click', async () => {
-  if (hungerBusy) return;
-  menuDialog.close();
-  hungerPlanReady = false;
-  hungerBusy = true;
-  shoppingForm.inert = true;
-  shoppingList.hidden = true;
-  shoppingEmpty.hidden = true;
-  shoppingPantryList.hidden = true;
-  shoppingStatus.textContent = 'Einkaufsliste wird geladen …';
-  shoppingDialog.showModal();
-  try {
-    await Promise.all([loadHungerPlan(), loadCustomShoppingItems()]);
-    hungerPlanReady = true;
-    shoppingStatus.textContent = '';
-    shoppingForm.inert = false;
-    shoppingList.hidden = false;
+function renderShoppingGrouping() {
+  shoppingGroupingButtons.forEach(button => button.setAttribute('aria-checked', String(button.dataset.grouping === shoppingGrouping)));
+}
+
+async function enterShoppingView() {
+  shoppingForm.inert = !hungerPlanReady;
+  if (!hungerPlanReady) {
+    shoppingList.hidden = true;
+    shoppingEmpty.hidden = true;
+    shoppingPantryList.hidden = true;
+    shoppingStatus.textContent = 'Einkaufsliste wird geladen …';
+  } else {
     renderShoppingList();
-  } catch {
-    shoppingStatus.textContent = 'Einkaufsliste konnte nicht geladen werden. Öffne sie erneut, um es noch einmal zu versuchen.';
-  } finally {
-    hungerBusy = false;
   }
+  const loaded = await refreshPlan();
+  if (activeView !== 'shopping') return;
+  if (!loaded && !hungerPlanReady) {
+    shoppingStatus.textContent = 'Einkaufsliste konnte nicht geladen werden. Tippe nochmal auf „Einkauf“, um es erneut zu versuchen.';
+    return;
+  }
+  if (shoppingStatus.textContent === 'Einkaufsliste wird geladen …') shoppingStatus.textContent = '';
+  shoppingForm.inert = false;
+  shoppingList.hidden = false;
+  renderShoppingList();
+}
+
+// Bildschirm beim Einkaufen anlassen, wo der Browser das unterstützt.
+async function updateWakeLock() {
+  const wanted = wakeLockToggle.checked && activeView === 'shopping' && document.visibilityState === 'visible';
+  if (wanted && !wakeLock) {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch {
+      wakeLock = null;
+    }
+  } else if (!wanted && wakeLock) {
+    await wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+
+if ('wakeLock' in navigator) {
+  document.querySelector('#wake-toggle').hidden = false;
+  wakeLockToggle.checked = readLocalJson(wakeLockKey, false) === true;
+  wakeLockToggle.addEventListener('change', () => {
+    localStorage.setItem(wakeLockKey, JSON.stringify(wakeLockToggle.checked));
+    updateWakeLock();
+  });
+  document.addEventListener('visibilitychange', updateWakeLock);
+}
+
+document.addEventListener('view-shown', event => {
+  if (event.detail === 'shopping') enterShoppingView();
+  if ('wakeLock' in navigator) updateWakeLock();
 });
 
-shoppingGrouping.addEventListener('change', () => {
-  shoppingStatus.textContent = '';
-  renderShoppingList();
+shoppingGroupingButtons.forEach(button => {
+  button.addEventListener('click', () => {
+    shoppingGrouping = button.dataset.grouping;
+    try { localStorage.setItem(shoppingGroupingKey, JSON.stringify(shoppingGrouping)); } catch { /* privater Modus */ }
+    renderShoppingGrouping();
+    shoppingStatus.textContent = '';
+    if (hungerPlanReady) renderShoppingList();
+  });
 });
+renderShoppingGrouping();
 document.addEventListener('recipes-rendered', () => {
-  if (shoppingDialog.open && hungerPlanReady) renderShoppingList();
+  if (activeView === 'shopping' && hungerPlanReady) renderShoppingList();
 });
 
 shoppingForm.addEventListener('submit', async event => {

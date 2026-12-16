@@ -5,7 +5,8 @@
 ### iPhone und iPad
 
 - Die Gestaltung folgt dem Kalorien-Tracker: hellgrauer Hintergrund, weiße Karten und pinke Akzente. Beim Öffnen siehst du sofort deine Rezeptliste. Das runde Plus unten rechts öffnet das Formular; „Schließen“ bewahrt den Entwurf bis zum Neuladen der Seite. Ein neues Rezept beginnt nach Rückfrage mit einem leeren Formular.
-- Das Burger-Menü oben links öffnet eine Seitenleiste mit „Meine Rezepte“, „Neues Rezept“ und „Synchronisierung & Import“. Im letzten Bereich findest du Verbindungsinfos und die vorhandenen Import-/Exportfunktionen.
+- Die Leiste unten wechselt zwischen „Woche“ (Gerichte auswählen), „Einkauf“ (Einkaufsliste) und „Rezepte“. Die App startet in der zuletzt genutzten Ansicht.
+- Das Burger-Menü oben links öffnet „Neues Rezept“, „Wochenplan einstellen“, „Synchronisierung & Import“ und „Papierkorb“. Unter „Synchronisierung & Import“ findest du Verbindungsinfos und die vorhandenen Import-/Exportfunktionen.
 - Die Label-Filter sind platzsparend aufklappbar. Aktive Filter werden gezählt und lassen sich auch bei zugeklapptem Filterbereich zurücksetzen.
 - Öffne ein Rezept und tippe auf „Kochen starten“. Auf dem iPad stehen Zutaten und Zubereitung nebeneinander; auf dem iPhone untereinander. Die Portionsumrechnung funktioniert auch in dieser Ansicht.
 - Zutaten lassen sich für die aktuelle Kochrunde abhaken. Die Häkchen werden nicht dauerhaft gespeichert oder auf andere Geräte übertragen; beim Neuladen der Liste können sie zurückgesetzt werden.
@@ -44,12 +45,14 @@ Deine bisherigen Rezepte bleiben erhalten und haben zunächst keine Labels. Übe
 
 ## Wochenplan und Einkaufsliste
 
-- „Hamster hat Hunger“ zeigt eure Rezepte als Kartenstapel. Wisch nach rechts für „Gefällt mir“, nach links für „Gefällt mir nicht“. Die Knöpfe und die Pfeiltasten machen dasselbe. „Rückgängig“ holt die letzte Karte zurück.
-- Mit „Nur zeigen“ wischst du nur durch Rezepte mit einem bestimmten Label, zum Beispiel „Vegetarisch“.
+- Unter „Woche“ („Hamster hat Hunger“) zeigt die App eure Rezepte als Kartenstapel. Wisch nach rechts für „Gefällt mir“, nach links für „Gefällt mir nicht“. Die runden Knöpfe ♥ und ✕ und die Pfeiltasten machen dasselbe. ↶ holt die letzte Karte zurück. Antippen der Karte zeigt die Zutaten.
+- Mit den Label-Chips über der Karte wischst du nur durch Rezepte mit einem bestimmten Label, zum Beispiel „Vegetarisch“.
+- Ist die Woche voll, erscheint „Woche komplett!“ mit einem Knopf zur Einkaufsliste. Das Wochenlimit stellst du über das Zahnrad ein.
 - In der Wochenliste stellst du mit − und + ein, für wie viele Portionen ihr ein Gericht kocht. Die Einkaufsliste rechnet die Mengen danach um.
-- „Neue Woche starten“ leert Wochenliste, abgehakte Zutaten und erledigte eigene Artikel.
-- Die Einkaufsliste fasst gleiche Zutaten zusammen, zum Beispiel 200 g und 500 g Mehl zu 700 g. Stückzahlen werden aufgerundet. Abgehaktes rutscht nach unten.
+- „Neue Woche starten“ (Zahnrad) leert Wochenliste, abgehakte Zutaten und erledigte eigene Artikel.
+- Die Einkaufsliste fasst gleiche Zutaten zusammen, zum Beispiel 200 g und 500 g Mehl zu 700 g. Stückzahlen werden aufgerundet. Abgehaktes rutscht nach unten. Oben zeigt ein Balken, wie viel schon im Wagen ist.
 - Mit „Immer da“ merkst du dir Vorräte wie Salz oder Öl. Sie stehen dann eingeklappt unter „Hast du meistens da“. Salz, Pfeffer und Wasser sind von Anfang an dort.
+- Wo der Browser es kann (Safari ab iOS 16.4), hält „Bildschirm beim Einkaufen anlassen“ das Display an, solange die Einkaufsliste offen ist.
 
 ## Portionen umrechnen
 

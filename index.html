@@ -7,28 +7,31 @@
   <title>Mein Rezeptbuch</title>
   <link rel="icon" type="image/png" sizes="32x32" href="hamster-icon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="hamster-icon-180.png">
-  <link rel="stylesheet" href="style.css?v=20261129-5">
-  <script src="portions.js?v=20261129-5" defer></script>
-  <script src="cloud.js?v=20261129-5" defer></script>
-  <script src="app.js?v=20261129-5" defer></script>
-  <script src="ui.js?v=20261129-5" defer></script>
-  <script src="shopping.js?v=20261129-5" defer></script>
+  <link rel="stylesheet" href="style.css?v=20261216-1">
+  <script src="portions.js?v=20261216-1" defer></script>
+  <script src="cloud.js?v=20261216-1" defer></script>
+  <script src="app.js?v=20261216-1" defer></script>
+  <script src="ui.js?v=20261216-1" defer></script>
+  <script src="shopping.js?v=20261216-1" defer></script>
 </head>
 <body>
-  <nav class="app-bar" aria-label="Hauptnavigation">
+  <nav class="app-bar" aria-label="Kopfzeile">
     <button id="menu-toggle" class="secondary menu-toggle" type="button" aria-label="Menü öffnen" aria-haspopup="dialog" aria-controls="menu-dialog" aria-expanded="false"><span class="burger" aria-hidden="true"></span></button>
-    <a class="app-brand" href="#collection-title">Mein Rezeptbuch</a>
+    <a class="app-brand" href="#rezepte">Mein Rezeptbuch</a>
     <img class="header-mascot" src="hamster-icon-32.png" alt="" width="32" height="32">
   </nav>
-  <button id="new-recipe" class="fab" type="button" aria-label="Neues Rezept hinzufügen">+</button>
+  <nav class="tab-bar" aria-label="Hauptnavigation">
+    <a class="tab" href="#woche" data-view="week"><span class="tab-icon" aria-hidden="true">♥</span><span>Woche</span><span id="tab-week-count" class="tab-count" hidden></span></a>
+    <a class="tab" href="#einkauf" data-view="shopping"><span class="tab-icon" aria-hidden="true">✓</span><span>Einkauf</span><span id="tab-shopping-count" class="tab-count" hidden></span></a>
+    <a class="tab" href="#rezepte" data-view="recipes"><span class="tab-icon" aria-hidden="true">☰</span><span>Rezepte</span></a>
+  </nav>
+  <button id="new-recipe" class="fab" type="button" aria-label="Neues Rezept hinzufügen" hidden>+</button>
   <main>
     <dialog id="menu-dialog" class="sheet menu-sheet" aria-labelledby="menu-title">
       <div class="sheet-heading"><h2 id="menu-title">REZEPTBUCH</h2><button type="button" class="secondary drawer-close" data-close-dialog aria-label="Menü schließen">×</button></div>
       <nav class="menu-links" aria-label="Menü">
-        <button id="show-recipes" class="nav-item active" type="button" aria-current="page">Meine Rezepte</button>
-        <button id="show-hungry-hamster" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="hungry-hamster-dialog">Hamster hat Hunger</button>
-        <button id="show-shopping" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="shopping-dialog">Einkaufsliste</button>
         <button id="menu-new-recipe" class="nav-item" type="button">Neues Rezept</button>
+        <button id="show-week-settings" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="week-settings-dialog">Wochenplan einstellen</button>
         <button id="show-account" class="nav-item" type="button">Synchronisierung &amp; Import</button>
         <button id="show-trash" class="nav-item" type="button" aria-haspopup="dialog" aria-controls="trash-dialog">Papierkorb</button>
       </nav>
@@ -81,108 +84,131 @@
         <p id="storage-note" class="storage-note"></p>
       </section>
     </dialog>
-    <section class="collection" aria-labelledby="collection-title">
-      <div class="collection-heading"><div><h2 id="collection-title">Meine Rezepte</h2><p class="collection-subtitle">Was möchtest du heute kochen?</p></div><span id="count" class="badge">0 Rezepte</span></div>
-      <label class="search-label" for="search">Rezept suchen</label>
-      <input type="search" id="search" placeholder="Nach einem Rezeptnamen suchen …">
-      <details class="filter-disclosure">
-      <summary id="filter-summary">Filter auswählen</summary>
-      <fieldset class="labels-fieldset filter-panel" aria-describedby="filter-hint">
-        <legend>Nach Labels filtern</legend>
-        <p id="filter-hint" class="storage-note">Es müssen alle ausgewählten Labels passen. Die Namenssuche gilt zusätzlich.</p>
-        <div id="label-filters"></div>
-        <button id="reset-filters" class="secondary" type="button" hidden>Suche und Filter zurücksetzen</button>
-      </fieldset>
-      </details>
-      <button id="clear-active-filters" class="secondary" type="button" hidden>Suche und Filter zurücksetzen</button>
+    <section id="view-week" class="view week-view" aria-labelledby="hunger-title" hidden>
+      <div class="view-heading">
+        <div>
+          <h2 id="hunger-title">Hamster hat Hunger</h2>
+          <p id="hunger-limit-status" class="view-subtitle">Was kommt diese Woche auf den Tisch?</p>
+        </div>
+        <button id="week-settings" class="icon-button secondary" type="button" aria-label="Wochenplan einstellen" aria-haspopup="dialog" aria-controls="week-settings-dialog">⚙</button>
+      </div>
+      <div class="week-progress" aria-hidden="true"><span id="hunger-progress-bar"></span></div>
+      <div id="hunger-filter" class="chip-row" role="group" aria-label="Nur Rezepte mit diesem Label zeigen"></div>
+      <div id="hunger-empty" class="hunger-done" role="status" hidden>
+        <img src="hamster-icon-180.png" alt="" width="88" height="88">
+        <h3 id="hunger-empty-title"></h3>
+        <p id="hunger-empty-text"></p>
+        <div class="hunger-done-actions">
+          <a id="hunger-to-shopping" class="button-link" href="#einkauf" hidden>Zur Einkaufsliste</a>
+          <button id="hunger-restart" class="secondary" type="button" hidden>Übersprungene nochmal zeigen</button>
+          <button id="hunger-filter-reset" class="secondary" type="button" hidden>Alle Rezepte zeigen</button>
+        </div>
+      </div>
+      <article class="hunger-card" id="hunger-card" aria-live="polite" aria-atomic="true" hidden>
+        <div class="hunger-picture">
+          <img id="hunger-photo" alt="" draggable="false" hidden>
+          <img id="hunger-placeholder" src="hamster-icon-180.png" alt="" width="120" height="120" draggable="false">
+        </div>
+        <span class="hunger-stamp like" aria-hidden="true">LECKER</span>
+        <span class="hunger-stamp nope" aria-hidden="true">NÄ</span>
+        <div class="hunger-info">
+          <p id="hunger-position"></p>
+          <h3 id="hunger-recipe-title"></h3>
+          <div id="hunger-labels" class="recipe-label-badges"></div>
+          <p class="hunger-hint">Antippen für Zutaten</p>
+        </div>
+        <div id="hunger-details" class="hunger-details" hidden>
+          <h4>Zutaten</h4>
+          <ul id="hunger-ingredients"></ul>
+          <p class="hunger-hint">Nochmal antippen zum Schließen</p>
+        </div>
+      </article>
+      <div class="hunger-controls" id="hunger-controls" hidden>
+        <button class="round-button nope" type="button" id="hunger-previous" aria-label="Gefällt mir nicht">✕</button>
+        <button id="hunger-undo" class="round-button undo" type="button" aria-label="Letzte Entscheidung rückgängig machen" disabled>↶</button>
+        <button class="round-button like" type="button" id="hunger-next" aria-label="Gefällt mir">♥</button>
+      </div>
+      <p id="hunger-feedback" class="feedback" role="status"></p>
+      <section class="week-list" aria-labelledby="hunger-week-title">
+        <div class="section-heading">
+          <h3 id="hunger-week-title">Deine Woche</h3>
+          <a id="week-shopping-link" class="text-link" href="#einkauf" hidden>Einkaufsliste →</a>
+        </div>
+        <p id="hunger-week-empty" class="storage-note">Gerichte, die dir gefallen, erscheinen hier.</p>
+        <ul id="hunger-week-list"></ul>
+      </section>
+    </section>
+    <section id="view-shopping" class="view shopping-view" aria-labelledby="shopping-title" hidden>
+      <div class="view-heading">
+        <div>
+          <h2 id="shopping-title">Einkaufsliste</h2>
+          <p id="shopping-progress" class="view-subtitle" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="week-progress" aria-hidden="true"><span id="shopping-progress-bar"></span></div>
+      <div class="segmented" role="radiogroup" aria-label="Einkaufsliste sortieren">
+        <button type="button" role="radio" aria-checked="true" data-grouping="ingredient">Nach Abteilung</button>
+        <button type="button" role="radio" aria-checked="false" data-grouping="recipe">Nach Gericht</button>
+      </div>
+      <p id="shopping-status" class="storage-note" role="status"></p>
+      <div id="shopping-empty" class="hunger-done" hidden>
+        <img src="hamster-icon-180.png" alt="" width="88" height="88">
+        <h3>Noch nichts auf der Liste</h3>
+        <p>Wähle unter „Woche“ Gerichte aus. Ihre Zutaten landen automatisch hier.</p>
+        <a class="button-link" href="#woche">Gerichte auswählen</a>
+      </div>
+      <div id="shopping-list"></div>
+      <form id="shopping-add" class="shopping-add">
+        <label class="visually-hidden" for="shopping-item">Eigenen Artikel hinzufügen</label>
+        <input id="shopping-item" maxlength="150" required placeholder="Eigenen Artikel hinzufügen …" autocomplete="off" enterkeyhint="done">
+        <button type="submit" class="icon-button" aria-label="Artikel hinzufügen">+</button>
+      </form>
+      <details id="shopping-pantry" class="shopping-pantry" hidden></details>
+      <label class="wake-toggle" id="wake-toggle" hidden><input type="checkbox" id="wake-lock"> <span>Bildschirm beim Einkaufen anlassen</span></label>
+    </section>
+    <section id="view-recipes" class="view collection" aria-labelledby="collection-title" hidden>
+      <div class="view-heading"><div><h2 id="collection-title">Meine Rezepte</h2><p class="view-subtitle">Was möchtest du heute kochen?</p></div><span id="count" class="badge">0 Rezepte</span></div>
+      <label class="visually-hidden" for="search">Rezept suchen</label>
+      <input type="search" id="search" placeholder="Rezept suchen …">
+      <div id="label-filters" class="chip-row" role="group" aria-label="Nach Labels filtern"></div>
+      <button id="reset-filters" class="secondary" type="button" hidden>Suche und Filter zurücksetzen</button>
       <p id="filter-results" class="storage-note" role="status" aria-live="polite"></p>
       <p id="status" role="status" aria-live="polite"></p>
       <div id="recipes"></div>
     </section>
   </main>
-  <dialog id="hungry-hamster-dialog" class="sheet hunger-sheet" aria-labelledby="hunger-title">
+  <dialog id="week-settings-dialog" class="sheet small-sheet" aria-labelledby="week-settings-title">
     <div class="sheet-heading">
-      <h2 id="hunger-title">Hamster hat Hunger</h2>
-      <button type="button" class="secondary" data-close-dialog>Schließen</button>
+      <h2 id="week-settings-title">Wochenplan</h2>
+      <button type="button" class="secondary" data-close-dialog>Fertig</button>
     </div>
-    <div class="hunger-filter-row">
-      <label for="hunger-filter">Nur zeigen</label>
-      <select id="hunger-filter"><option value="">Alle Rezepte</option></select>
-    </div>
-    <p id="hunger-empty" role="status" hidden></p>
-    <article class="hunger-card" id="hunger-card" aria-live="polite" aria-atomic="true" hidden>
-      <div class="hunger-picture">
-        <img id="hunger-photo" alt="" draggable="false" hidden>
-        <img id="hunger-placeholder" src="hamster-icon-180.png" alt="Kein Rezeptfoto vorhanden" width="96" height="96" draggable="false">
+    <form id="hunger-limit-form">
+      <label for="hunger-limit">Wie viele Gerichte pro Woche?</label>
+      <div class="stepper">
+        <button type="button" class="secondary" data-step="-1" aria-label="Ein Gericht weniger">−</button>
+        <input id="hunger-limit" type="number" inputmode="numeric" min="1" max="50" step="1" value="7" required>
+        <button type="button" class="secondary" data-step="1" aria-label="Ein Gericht mehr">+</button>
       </div>
-      <span class="hunger-stamp like" aria-hidden="true">LECKER</span>
-      <span class="hunger-stamp nope" aria-hidden="true">NÄ</span>
-      <h3 id="hunger-recipe-title"></h3>
-      <div id="hunger-labels" class="recipe-label-badges"></div>
-      <p id="hunger-position"></p>
-    </article>
-    <div class="hunger-controls" id="hunger-controls" hidden>
-      <button class="secondary" type="button" id="hunger-previous">← Gefällt mir nicht</button>
-      <button type="button" id="hunger-next">Gefällt mir →</button>
-    </div>
-    <button id="hunger-undo" class="secondary hunger-undo" type="button" hidden>↶ Rückgängig</button>
-    <p id="hunger-feedback" class="storage-note" role="status"></p>
-    <section class="hunger-week" aria-labelledby="hunger-week-title">
-      <h3 id="hunger-week-title">Meine Wochenliste</h3>
-      <p id="hunger-limit-status" class="storage-note"></p>
-      <form id="hunger-limit-form" hidden>
-        <label for="hunger-limit">Maximal Gerichte pro Woche</label>
-        <div class="hunger-limit-row">
-          <input id="hunger-limit" type="number" min="1" max="2147483647" step="1" value="7" required>
-          <button class="secondary" type="submit">Limit speichern</button>
-        </div>
-      </form>
-      <p id="hunger-week-empty" class="storage-note">Rezepte, die dir gefallen, erscheinen hier.</p>
-      <ul id="hunger-week-list"></ul>
-      <div class="hunger-week-actions">
-        <button id="hunger-new-week" class="secondary" type="button" hidden>Neue Woche starten</button>
-      </div>
-    </section>
+      <button type="submit">Speichern</button>
+    </form>
+    <p id="week-settings-status" class="storage-note" role="status"></p>
+    <hr>
+    <p class="storage-note">Eine neue Woche leert die Wochenliste, abgehakte Zutaten und erledigte eigene Artikel.</p>
+    <button id="hunger-new-week" class="danger" type="button">Neue Woche starten</button>
   </dialog>
-  <dialog id="shopping-dialog" class="sheet hunger-sheet" aria-labelledby="shopping-title">
-    <div class="sheet-heading">
-      <h2 id="shopping-title">Einkaufsliste</h2>
-      <button type="button" class="secondary" data-close-dialog>Schließen</button>
-    </div>
-    <div class="shopping-tools">
-      <label for="shopping-grouping">Gruppierung</label>
-      <select id="shopping-grouping">
-        <option value="ingredient">Nach Zutat</option>
-        <option value="recipe">Nach Gericht</option>
-      </select>
-      <form id="shopping-add">
-        <label for="shopping-item">Eigener Artikel</label>
-        <div class="shopping-add-row">
-          <input id="shopping-item" maxlength="150" required placeholder="z. B. Hafermilch">
-          <button type="submit">Hinzufügen</button>
-        </div>
-      </form>
-    </div>
-    <p id="shopping-progress" class="shopping-progress" aria-live="polite"></p>
-    <p id="shopping-status" class="storage-note" role="status"></p>
-    <p id="shopping-empty" class="storage-note" hidden>Füge einen Artikel hinzu oder wähle Rezepte für deine Wochenliste aus.</p>
-    <div id="shopping-list" class="hunger-week"></div>
-    <details id="shopping-pantry" class="shopping-pantry hunger-week" hidden></details>
-  </dialog>
-  <dialog id="trash-dialog" class="sheet hunger-sheet" aria-labelledby="trash-title">
+  <dialog id="trash-dialog" class="sheet small-sheet" aria-labelledby="trash-title">
     <div class="sheet-heading">
       <h2 id="trash-title">Papierkorb</h2>
       <button type="button" class="secondary" data-close-dialog>Schließen</button>
     </div>
     <p class="storage-note">Gelöschte Rezepte bleiben hier, bis du sie wiederherstellst.</p>
     <p id="trash-status" class="storage-note" role="status"></p>
-    <div class="hunger-week"><ul id="trash-list"></ul></div>
+    <div class="week-list"><ul id="trash-list"></ul></div>
   </dialog>
   <dialog id="cooking-dialog" class="sheet cooking-sheet" aria-labelledby="cooking-title">
     <div class="sheet-heading"><div><p class="eyebrow">ZEIT ZUM KOCHEN</p><h2 id="cooking-title"></h2></div><button type="button" class="secondary" data-close-dialog>Kochansicht schließen</button></div>
     <p class="storage-note">Zutaten kannst du für diese Kochrunde abhaken. Deine gespeicherten Rezepte werden dadurch nicht verändert.</p>
     <div id="cooking-content"></div>
   </dialog>
-  <footer>Dein persönliches Rezeptbuch · Platz für alles, was dir schmeckt.</footer>
 </body>
 </html>
